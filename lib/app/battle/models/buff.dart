@@ -53,7 +53,7 @@ class BattleBuff {
     ..._passiveList.where((buff) {
       final showState = buff.vals.ShowState ?? 0;
       if (showState == -1 || showState == -2) return false;
-      if (buff.vals.SetPassiveFrame == 1 || showState >= 1) return true;
+      if (buff.vals.isSetPassiveFrame || showState >= 1) return true;
       return false;
     }),
     ..._activeList.where((buff) {
@@ -137,7 +137,7 @@ class BuffData {
   int intervalTurn = -1;
 
   bool checkBuffClear(BattleData battleData) {
-    if (vals.SyncUsedSameIndivBuffActorOnField == 1 && vals.SameIndivBuffActorOnField != null) {
+    if (vals.isSyncUsedSameIndivBuffActorOnField && vals.SameIndivBuffActorOnField != null) {
       final sameIndivBuffActorOnField = vals.SameIndivBuffActorOnField!;
       final hasValidSameIndivBuff = battleData.nonnullAllActors
           .expand((svt) => svt.battleBuff.validBuffs)
@@ -161,7 +161,7 @@ class BuffData {
   bool passive = false;
   SkillInfoType? skillInfoType;
   bool get irremovable =>
-      passive || vals.UnSubState == 1 || vals.IgnoreIndividuality == 1 || vals.UnSubStateWhileLinkedToOthers == 1;
+      passive || vals.isUnSubState || vals.isIgnoreIndividuality || vals.isUnSubStateWhileLinkedToOthers;
 
   // ignore: unused_field
   // bool isDecide = false;
@@ -171,7 +171,7 @@ class BuffData {
   // int auraEffectId = -1;
   // bool isActiveCC = false;
 
-  bool get isOnField => vals.OnField == 1;
+  bool get isOnField => vals.isOnField;
 
   BuffData({
     required this.buff,
@@ -203,8 +203,8 @@ class BuffData {
     final paramAddValue = vals.ParamAddValue ?? vals.SnapShotParamAddValue;
     if (paramAddValue != null) {
       int addCount = 0;
-      final includeIgnoreIndividuality = vals.IncludeIgnoreIndividuality == 1;
-      final ignoreUnreleaseable = vals.IgnoreIndivUnreleaseable == 1;
+      final includeIgnoreIndividuality = vals.isIncludeIgnoreIndividuality;
+      final ignoreUnreleaseable = vals.isIgnoreIndivUnreleaseable;
 
       final targetType = vals.ParamAddIndividualityTargetType != null
           ? FuncTargetType.fromId(vals.ParamAddIndividualityTargetType!)
@@ -418,7 +418,7 @@ class BuffData {
       return false;
     }
 
-    if (vals.ExecOnce == 1 && triggeredSkillIds != null && param != 0 && triggeredSkillIds.contains(param)) {
+    if (vals.isExecOnce && triggeredSkillIds != null && param != 0 && triggeredSkillIds.contains(param)) {
       return false;
     }
 
@@ -450,7 +450,7 @@ class BuffData {
   bool checkHpReduceToRegainIndiv(List<int>? selfTraits) {
     final hpReduceToRegainIndiv = vals.HpReduceToRegainIndiv;
     return hpReduceToRegainIndiv == null ||
-        Individuality.checkSignedIndivPartialMatch(self: selfTraits, signedTarget: [hpReduceToRegainIndiv]);
+        Individuality.checkSignedIndivPartialMatch(self: selfTraits, signedTarget: hpReduceToRegainIndiv);
   }
 
   bool checkTargetFunctionIndividuality(List<NiceFunction>? functions) {
@@ -564,10 +564,10 @@ class BuffData {
   void setUsed(BattleServantData owner, [BattleData? battleData]) {
     isUsed = true;
 
-    if (vals.BehaveAsFamilyBuff == 1 && vals.AddLinkageTargetIndividualty != null) {
+    if (vals.AddLinkageTargetIndividualty != null && vals.isBehaveAsFamilyBuff) {
       final targetIndividuality = vals.AddLinkageTargetIndividualty;
       for (final buff in owner.battleBuff.getAllBuffs()) {
-        if (buff.vals.getAddIndividuality().contains(targetIndividuality) && buff.vals.BehaveAsFamilyBuff == 1) {
+        if (buff.vals.getAddIndividuality().contains(targetIndividuality) && buff.vals.isBehaveAsFamilyBuff) {
           buff.isUsed = true;
         }
       }
@@ -577,7 +577,7 @@ class BuffData {
       intervalTurn = vals.IntervalTurn!;
     }
 
-    if (vals.SyncUsedSameIndivBuffActorOnField == 1 && vals.SameIndivBuffActorOnField != null && battleData != null) {
+    if (vals.isSyncUsedSameIndivBuffActorOnField && vals.SameIndivBuffActorOnField != null && battleData != null) {
       final sameIndivBuffActorOnField = vals.SameIndivBuffActorOnField!;
       final sameIndivBuff = battleData.nonnullActors
           .expand((svt) => svt.battleBuff.validBuffs)
@@ -637,137 +637,88 @@ class BuffData {
   bool _checkActState(BattleData battleData, BattleServantData owner, BuffScript buffScript) {
     bool isAct = true;
 
-    List<int> selfTraits() => [
-      ...owner.getTraits(addTraits: owner.getBuffTraits()),
-      ...battleData.getQuestIndividuality(),
-    ];
-
+    late final fieldTraits = battleData.getQuestIndividuality();
     final individualityCondTargetType = buffScript.individualityCondTargetType;
     final condTargetOverride = individualityCondTargetType != null && individualityCondTargetType > 0
         ? BuffConditionTargetType.fromId(individualityCondTargetType)
         : null;
     final includeIgnore = buffScript.IncludeIgnoreIndividuality == 1;
     final ignoreUnreleaseable = buffScript.ExcludeUnSubStateIndiv == 1;
+    late final conditionTargets = condTargetOverride == null
+        ? null
+        : battleData.getBuffConditionTargets(condTargetOverride, owner, buffScript.condGrantorRelativePosition);
 
-    if (buffScript.INDIVIDUALITIE_OR != null) {
-      final List<int> traitsToCheck;
-      if (condTargetOverride != null) {
-        traitsToCheck = [];
-        final List<BattleServantData> targetList = battleData.getBuffConditionTargets(
-          condTargetOverride,
-          owner,
-          buffScript.condGrantorRelativePosition,
-        );
-        for (final target in targetList) {
-          final traits = target.getTraits(
-            addTraits: target.getBuffTraits(
-              includeIgnoreIndiv: includeIgnore,
-              ignoreIndivUnreleaseable: ignoreUnreleaseable,
-            ),
-          );
-          traitsToCheck.addAll(traits);
-        }
-      } else {
-        traitsToCheck = selfTraits();
+    bool checkIndividualities(bool Function(List<int> traits) matches) {
+      final targets = conditionTargets;
+      if (targets == null) {
+        return matches([
+          ...owner.getTraits(addTraits: owner.getBuffTraits(ignoreIndivUnreleaseable: ignoreUnreleaseable)),
+          ...fieldTraits,
+        ]);
       }
-      isAct &= Individuality.checkSignedIndividualitiesPartialMatch(
-        selfs: traitsToCheck,
-        signedTargets: buffScript.INDIVIDUALITIE_OR,
-        matchedFunc: Individuality.isPartialMatchArray,
-        mismatchFunc: Individuality.isPartialMatchArray,
+
+      // Apply the signed condition to each target before comparing how many targets passed.
+      int matchCount = 0;
+      for (final target in targets) {
+        final traits = target.getTraits(
+          addTraits: target.getBuffTraits(
+            includeIgnoreIndiv: includeIgnore,
+            ignoreIndivUnreleaseable: ignoreUnreleaseable,
+          ),
+        );
+        if (matches([...traits, ...fieldTraits])) matchCount++;
+      }
+      return BuffScript.matchesValueCondition(matchCount, buffScript.individualityTargetCount);
+    }
+
+    final orTraits = buffScript.INDIVIDUALITIE_OR;
+    if (orTraits != null) {
+      isAct &= checkIndividualities(
+        (traits) => Individuality.checkSignedIndividualitiesPartialMatch(
+          selfs: traits,
+          signedTargets: orTraits,
+          matchedFunc: Individuality.isPartialMatchArray,
+          mismatchFunc: Individuality.isMatchArray,
+        ),
       );
     }
-    if (buffScript.INDIVIDUALITIE_AND != null) {
-      if (condTargetOverride != null) {
-        final List<BattleServantData> targetList = battleData.getBuffConditionTargets(
-          condTargetOverride,
-          owner,
-          buffScript.condGrantorRelativePosition,
-        );
-        bool anyMatch = false;
-        for (final target in targetList) {
-          final traits = target.getTraits(
-            addTraits: target.getBuffTraits(
-              includeIgnoreIndiv: includeIgnore,
-              ignoreIndivUnreleaseable: ignoreUnreleaseable,
-            ),
-          );
-          anyMatch |= Individuality.checkSignedIndividualities2(
-            self: traits,
-            signedTarget: buff.script.INDIVIDUALITIE_AND,
-            matchedFunc: Individuality.isMatchArray,
-            mismatchFunc: Individuality.isMatchArray,
-          );
-          if (anyMatch) break;
-        }
-        isAct &= anyMatch;
-      } else {
-        isAct &= Individuality.checkSignedIndividualities2(
-          self: selfTraits(),
-          signedTarget: buff.script.INDIVIDUALITIE_AND,
-          matchedFunc: Individuality.isMatchArray,
-          mismatchFunc: Individuality.isMatchArray,
-        );
-      }
-    }
-    if (buffScript.INDIVIDUALITIE != null) {
-      int countAbove = buffScript.INDIVIDUALITIE_COUNT_ABOVE ?? 0;
-      int countBelow = buffScript.INDIVIDUALITIE_COUNT_BELOW ?? 0;
-      List<int> signedTarget = [buffScript.INDIVIDUALITIE!];
 
-      if (condTargetOverride != null) {
-        final List<BattleServantData> targetList = battleData.getBuffConditionTargets(
-          condTargetOverride,
-          owner,
-          buffScript.condGrantorRelativePosition,
-        );
-        bool anyMatch = false;
-        for (final target in targetList) {
-          final traits = target.getTraits(
-            addTraits: target.getBuffTraits(
-              includeIgnoreIndiv: includeIgnore,
-              ignoreIndivUnreleaseable: ignoreUnreleaseable,
-            ),
-          );
-          if (countAbove <= 0 && countBelow <= 0) {
-            anyMatch |= Individuality.checkSignedIndividualities2(
-              self: traits,
-              signedTarget: signedTarget,
-              matchedFunc: Individuality.isPartialMatchArray,
-              mismatchFunc: Individuality.isPartialMatchArray,
-            );
-          } else {
-            anyMatch |= Individuality.checkSignedIndividualitiesCount(
-              selfs: traits,
-              targets: signedTarget,
-              matchedFunc: Individuality.isPartialMatchArrayCount,
-              mismatchFunc: Individuality.isPartialMatchArrayCount,
-              countAbove: countAbove,
-              countBelow: countBelow,
-            );
-          }
-          if (anyMatch) break;
-        }
-        isAct &= anyMatch;
-      } else {
+    final andTraits = buffScript.INDIVIDUALITIE_AND;
+    if (andTraits != null) {
+      isAct &= checkIndividualities(
+        (traits) => Individuality.checkSignedIndividualities2(
+          self: traits,
+          signedTarget: andTraits,
+          matchedFunc: Individuality.isMatchArray,
+          mismatchFunc: Individuality.isPartialMatchArray,
+        ),
+      );
+    }
+
+    final singleTrait = buffScript.INDIVIDUALITIE;
+    if (singleTrait != null) {
+      final countAbove = buffScript.INDIVIDUALITIE_COUNT_ABOVE ?? 0;
+      final countBelow = buffScript.INDIVIDUALITIE_COUNT_BELOW ?? 0;
+      final signedTarget = [singleTrait];
+
+      isAct &= checkIndividualities((traits) {
         if (countAbove <= 0 && countBelow <= 0) {
-          isAct &= Individuality.checkSignedIndividualities2(
-            self: selfTraits(),
+          return Individuality.checkSignedIndividualities2(
+            self: traits,
             signedTarget: signedTarget,
             matchedFunc: Individuality.isPartialMatchArray,
             mismatchFunc: Individuality.isPartialMatchArray,
           );
-        } else {
-          isAct &= Individuality.checkSignedIndividualitiesCount(
-            selfs: selfTraits(),
-            targets: signedTarget,
-            matchedFunc: Individuality.isPartialMatchArrayCount,
-            mismatchFunc: Individuality.isPartialMatchArrayCount,
-            countAbove: countAbove,
-            countBelow: countBelow,
-          );
         }
-      }
+        return Individuality.checkSignedIndividualitiesCount(
+          selfs: traits,
+          targets: signedTarget,
+          matchedFunc: Individuality.isPartialMatchArrayCount,
+          mismatchFunc: Individuality.isPartialMatchArrayCount,
+          countAbove: countAbove,
+          countBelow: countBelow,
+        );
+      });
     }
 
     // written based on Chen Gong np & passive. Right now only Chen Gong uses this
@@ -845,7 +796,7 @@ class BuffData {
           }
         }
 
-        if (DataVals.isSatisfyRangeText(sumValue, rangeText: condValue)) {
+        if (BuffScript.matchesValueCondition(sumValue, condValue)) {
           match = true;
           break;
         }

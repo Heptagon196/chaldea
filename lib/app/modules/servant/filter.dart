@@ -21,6 +21,7 @@ class ServantFilterPage extends FilterPage<SvtFilterData> {
     super.key,
     required super.filterData,
     super.onChanged,
+    super.onReset,
     required this.planMode,
     this.showSort = true,
     this.showPlans = true,
@@ -38,6 +39,7 @@ class ServantFilterPage extends FilterPage<SvtFilterData> {
     SvtStatus? svtStat,
     SvtPlan? svtPlan,
     Region useCostumeTraitForRegion = .jp,
+    Iterable<List<int>>? bondBonusTraits,
   }) {
     svtStat ??= svt.status;
     svtPlan ??= svt.curPlan;
@@ -49,6 +51,8 @@ class ServantFilterPage extends FilterPage<SvtFilterData> {
     if (filterData.planCompletion.options.isNotEmpty) {
       if (!svtStat.favorite) return false;
       final planCompletion = <SvtPlanScope>[
+        // The select-all marker must be neutral when every selected scope is required.
+        if (filterData.planCompletion.matchAll) SvtPlanScope.all,
         if (svtPlan.ascension > svtStat.cur.ascension) SvtPlanScope.ascension,
         if ([for (var i = 0; i < kActiveSkillNums.length; i++) svtPlan.skills[i] > svtStat.cur.skills[i]].any((e) => e))
           SvtPlanScope.active,
@@ -60,8 +64,7 @@ class ServantFilterPage extends FilterPage<SvtFilterData> {
             (svtPlan.costumes[costume.battleCharaId] ?? 0) > (svtStat.cur.costumes[costume.battleCharaId] ?? 0),
         ].any((e) => e))
           SvtPlanScope.costume,
-        // don't use cur.bondLimit < plan.bondLimit
-        if (!svtStat.isReachBondLimit) SvtPlanScope.bond,
+        if (svtStat.cur.bondLimit < svtPlan.bondLimit) SvtPlanScope.bondLimit,
         if ([
           svtPlan.grail > svtStat.cur.grail,
           svtPlan.fouHp5 > svtStat.cur.fouHp5,
@@ -108,6 +111,11 @@ class ServantFilterPage extends FilterPage<SvtFilterData> {
       if (filterData.bondCompare.options.every((c) => !c.test(bond, comparedBond!))) {
         return false;
       }
+    }
+    if (filterData.bondLimitState.isNotEmpty) {
+      if (!svtStat.favorite) return false;
+      final state = svtStat.isReachBondLimit ? SvtBondLimitState.atLimit : SvtBondLimitState.belowLimit;
+      if (!filterData.bondLimitState.matchOne(state)) return false;
     }
 
     // class name
@@ -172,7 +180,7 @@ class ServantFilterPage extends FilterPage<SvtFilterData> {
       return false;
     }
 
-    final traits = svt.traitsAll.map((e) => kTraitIdMapping[e] ?? Trait.unknown).toSet();
+    final traits = _traitsForRegion(svt, region).map((e) => kTraitIdMapping[e] ?? Trait.unknown).toSet();
     if (!filterData.gender.matchAny({svt.gender, ...Gender.values.where((e) => traits.contains(e.trait))})) {
       return false;
     }
@@ -181,25 +189,29 @@ class ServantFilterPage extends FilterPage<SvtFilterData> {
       return false;
     }
     if (filterData.bondBonusCeIds.isNotEmpty) {
-      final limits = {...range(5), ...svt.costume.keys, ...svt.ascensionAdd.individuality2.all.keys};
-
       bool _checkCe(List<int> selfTraits, int ceId) {
         final bonusData = db.gameData.others.bondBonusCes[ceId];
         if (bonusData == null) return false;
         return Individuality.checkSignedMultiIndividuality(selfArray: selfTraits, signedTargetsArray: bonusData.traits);
       }
 
-      if (!limits.any((limitCount) {
-        final traits = svt.getIndividuality(eventId, limitCount);
-        if (!useCostumeTraitForRegion.isJP && traits.contains(Trait.hasCostume.value)) {
-          if (!db.gameData.mappingData.isSvtTraitRelease(
-            svtCollectionNo: svt.collectionNo,
-            trait: Trait.hasCostume.value,
-            region: useCostumeTraitForRegion,
-          )) {
-            traits.removeWhere((e) => e == Trait.hasCostume.value);
-          }
-        }
+      final limits = {...range(5), ...svt.costume.keys, ...svt.ascensionAdd.individuality2.all.keys};
+      final traitsByLimit =
+          bondBonusTraits ??
+          limits.map((limitCount) {
+            final traits = svt.getIndividuality(eventId, limitCount);
+            if (!useCostumeTraitForRegion.isJP && traits.contains(Trait.hasCostume.value)) {
+              if (!db.gameData.mappingData.isSvtTraitRelease(
+                svtCollectionNo: svt.collectionNo,
+                trait: Trait.hasCostume.value,
+                region: useCostumeTraitForRegion,
+              )) {
+                traits.removeWhere((e) => e == Trait.hasCostume.value);
+              }
+            }
+            return traits;
+          });
+      if (!traitsByLimit.any((traits) {
         return (filterData.bondBonusCeIds.matchAll
             ? filterData.bondBonusCeIds.options.every
             : filterData.bondBonusCeIds.options.any)((ceId) => _checkCe(traits, ceId));
@@ -208,9 +220,13 @@ class ServantFilterPage extends FilterPage<SvtFilterData> {
       }
     }
     if (filterData.effectType.isNotEmpty || filterData.targetTrait.isNotEmpty || filterData.effectTarget.isNotEmpty) {
+      final mappingData = db.gameData.mappingData;
+      final effectRegion = region ?? Region.jp;
       List<BaseFunction> funcs = [
         if (filterData.effectScope.contain(SvtEffectScope.active))
-          for (final skill in svt.skills) ...skill.filteredFunction(includeTrigger: true),
+          for (final skill in svt.skills)
+            if (mappingData.isSvtSkillRelease(svtId: svt.id, skillId: skill.id, region: effectRegion))
+              ...skill.filteredFunction(includeTrigger: true),
         if (filterData.effectScope.contain(SvtEffectScope.passive))
           for (final skill in svt.classPassive) ...skill.filteredFunction(includeTrigger: true),
         if (filterData.effectScope.contain(SvtEffectScope.passive))
@@ -220,7 +236,9 @@ class ServantFilterPage extends FilterPage<SvtFilterData> {
         if (filterData.effectScope.contain(SvtEffectScope.append))
           for (final skill in svt.appendPassive) ...skill.skill.filteredFunction(includeTrigger: true),
         if (filterData.effectScope.contain(SvtEffectScope.td))
-          for (final td in svt.noblePhantasms) ...td.filteredFunction(includeTrigger: true),
+          for (final td in svt.noblePhantasms)
+            if (mappingData.isSvtTdRelease(svtId: svt.id, tdId: td.id, region: effectRegion))
+              ...td.filteredFunction(includeTrigger: true),
       ];
       if (filterData.effectTarget.isNotEmpty) {
         funcs.retainWhere((func) {
@@ -259,6 +277,31 @@ class ServantFilterPage extends FilterPage<SvtFilterData> {
     }
     return true;
   }
+
+  static Iterable<int> _traitsForRegion(Servant svt, Region? region) {
+    if (region == null || region.isJP) return svt.traitsAll;
+    final mapping = db.gameData.mappingData;
+    final released = mapping.costumeRelease.ofRegion(region);
+    final Set<int> traits;
+    if (released == null || released.isEmpty) {
+      traits = svt.traitsAll;
+    } else {
+      final individuality = svt.ascensionAdd.individuality2;
+      traits = {
+        ...svt.traits,
+        for (final ids in individuality.ascension.values) ...ids,
+        for (final (battleCharaId, ids) in individuality.costume.items)
+          if (released.contains(battleCharaId)) ...ids,
+      };
+      for (final add in svt.traitAdd) {
+        final costume = add.limitCount >= 10 ? svt.getCostume(add.limitCount) : null;
+        if (costume == null || released.contains(costume.battleCharaId)) traits.addAll(add.trait);
+      }
+    }
+    return traits.where(
+      (id) => mapping.isSvtTraitRelease(svtCollectionNo: svt.collectionNo, trait: id, region: region),
+    );
+  }
 }
 
 class _ServantFilterPageState extends FilterPageState<SvtFilterData, ServantFilterPage> {
@@ -284,6 +327,7 @@ class _ServantFilterPageState extends FilterPageState<SvtFilterData, ServantFilt
             filterData.favorite = FavoriteState.all;
           }
           _lastResetTime = now;
+          widget.onReset?.call();
           update();
         },
       ),
@@ -466,6 +510,19 @@ class _ServantFilterPageState extends FilterPageState<SvtFilterData, ServantFilt
                   }
                 },
               ),
+              FilterGroup<SvtBondLimitState>(
+                combined: true,
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(36, 36),
+                innerPadding: const .symmetric(horizontal: 8),
+                options: SvtBondLimitState.values,
+                values: filterData.bondLimitState,
+                optionBuilder: (v) => Text(switch (v) {
+                  .atLimit => S.current.bond_at_limit,
+                  .belowLimit => S.current.bond_below_limit,
+                }),
+                onFilterChanged: (_, _) => update(),
+              ),
               FilterGroup<int>(
                 padding: EdgeInsets.zero,
                 title: Text(S.current.bond_bonus, style: textStyle),
@@ -521,7 +578,7 @@ class _ServantFilterPageState extends FilterPageState<SvtFilterData, ServantFilt
                   SvtPlanScope.active => S.current.active_skill_short,
                   SvtPlanScope.append => S.current.append_skill_short,
                   SvtPlanScope.costume => S.current.costume,
-                  SvtPlanScope.bond => S.current.bond,
+                  SvtPlanScope.bondLimit => S.current.bond_lanterns,
                   SvtPlanScope.misc => S.current.general_others,
                 });
               },

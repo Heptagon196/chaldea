@@ -2,6 +2,8 @@ import 'package:flutter_easyloading/flutter_easyloading.dart';
 
 import 'package:chaldea/app/app.dart';
 import 'package:chaldea/app/modules/common/filter_group.dart';
+import 'package:chaldea/app/modules/common/filter_page_base.dart';
+import 'package:chaldea/app/modules/craft_essence/filter.dart';
 import 'package:chaldea/generated/l10n.dart';
 import 'package:chaldea/models/gamedata/mst_tables.dart';
 import 'package:chaldea/models/models.dart';
@@ -9,7 +11,6 @@ import 'package:chaldea/packages/packages.dart';
 import 'package:chaldea/utils/utils.dart';
 import 'package:chaldea/widgets/widgets.dart';
 
-import '../../modules/battle/formation/formation_card.dart';
 import '../_shared/faker_ui.dart';
 import '../_shared/select_svt_equip.dart';
 import '../runtime.dart';
@@ -33,9 +34,10 @@ class _SvtEquipCombinePageState extends State<SvtEquipCombinePage> with FakerRun
   late final runtime = widget.runtime;
   late final user = agent.user;
   final options = _SvtEquipCombineData();
-  final batchLimitBreakRarity = FilterGroupData<int>(options: {4});
+  final ceFilterData = CraftFilterData()..rarity.options = {4};
   final Map<int, Set<int>> _limitBreakMaterialIds = {};
   int? _limitBreakInventoryHash;
+  bool includeStorage = false;
 
   @override
   Widget build(BuildContext context) {
@@ -83,6 +85,7 @@ class _SvtEquipCombinePageState extends State<SvtEquipCombinePage> with FakerRun
   Widget get headerInfo {
     final baseUserSvt = mstData.userSvt[options.targetUserSvtId];
     final ce = baseUserSvt?.dbCE;
+    final maxLv = baseUserSvt?.maxLv;
     final expData = ce?.getCurLvExpData(baseUserSvt?.lv ?? 0, baseUserSvt?.exp ?? 0);
 
     final userGame = mstData.user ?? agent.user.userGame;
@@ -103,15 +106,21 @@ class _SvtEquipCombinePageState extends State<SvtEquipCombinePage> with FakerRun
           children: [
             Text(
               '[${agent.user.serverName}] ${userGame?.displayName}   QP ${userGame?.qp.format(compact: false, groupSeparator: ",")}'
-              '\n所持 ${keepData.svtEquipCount}/${runtime.gameData.timerData.constants.maxUserSvtEquip}'
+              // svtEquipKeep is the enforced cap; the constant overstates free slots
+              '\n所持 ${keepData.svtEquipCount}/${userGame?.svtEquipKeep ?? runtime.gameData.timerData.constants.maxUserSvtEquip}'
               ' 保管室 ${storageKeepData.svtEquipCount}/${(userGame?.svtEquipStorageAdjust ?? 0) + runtime.gameData.timerData.constants.maxUserSvtEquipStorage}',
             ),
             if (baseUserSvt != null) ...[
               Text(
-                '${baseUserSvt.isLocked() ? "🔐 " : ""}Lv.${baseUserSvt.lv}/${baseUserSvt.maxLv}'
+                '${baseUserSvt.isLocked() ? "🔐 " : ""}Lv.${baseUserSvt.lv}/$maxLv'
                 ' limit ${baseUserSvt.limitCount}/4   exp next ${expData?.next.formatSep()}',
               ),
-              if (expData != null) BondProgress(value: expData.elapsed, total: expData.total),
+              if (expData != null)
+                LevelProgressBar(
+                  elapsed: expData.elapsed,
+                  total: expData.total,
+                  atLimit: maxLv == null ? null : baseUserSvt.lv >= maxLv,
+                ),
             ],
             //
           ],
@@ -341,12 +350,39 @@ class _SvtEquipCombinePageState extends State<SvtEquipCombinePage> with FakerRun
           ],
         ),
       ),
-      FilterGroup<int>(
-        options: const [2, 3, 4, 5],
-        values: batchLimitBreakRarity,
-        enabled: !runtime.runningTask.value,
-        optionBuilder: (rarity) => Text('$rarity★'),
-        onFilterChanged: (_, _) => setState(() {}),
+      Row(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.filter_alt),
+            tooltip: S.current.filter,
+            onPressed: runtime.runningTask.value ? null : _showFilterDialog,
+          ),
+          FilterOption<bool>(
+            selected: includeStorage,
+            value: includeStorage,
+            enabled: !runtime.runningTask.value,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            onChanged: (v) {
+              setState(() {
+                includeStorage = v;
+                _limitBreakMaterialIds.clear();
+                _limitBreakInventoryHash = null;
+              });
+            },
+            child: Text('📦${S.current.svt_second_archive}'),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FilterGroup<int>(
+              options: const [2, 3, 4, 5],
+              values: ceFilterData.rarity,
+              enabled: !runtime.runningTask.value,
+              padding: const EdgeInsets.only(right: 12),
+              optionBuilder: (rarity) => Text('$rarity★'),
+              onFilterChanged: (_, _) => setState(() {}),
+            ),
+          ),
+        ],
       ),
       // const Padding(
       //   padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -358,12 +394,27 @@ class _SvtEquipCombinePageState extends State<SvtEquipCombinePage> with FakerRun
     return ListView(padding: EdgeInsets.only(bottom: 72), children: children);
   }
 
+  void _showFilterDialog() {
+    FilterPage.show(
+      context: context,
+      builder: (context) => CraftFilterPage(
+        filterData: ceFilterData,
+        onChanged: (_) {
+          ceFilterData.rarity.options.remove(1);
+          ceFilterData.region.reset();
+          if (mounted) setState(() {});
+        },
+      ),
+    );
+  }
+
   List<Widget> _limitBreakRows() {
     _syncLimitBreakSelection();
-    final groups = runtime.combine
-        .getSvtEquipLimitBreakGroups()
-        .where((group) => batchLimitBreakRarity.matchOne(group.target.dbCE?.rarity ?? 0))
-        .toList();
+    final groups = runtime.combine.getSvtEquipLimitBreakGroups(includeStorage: includeStorage).where((group) {
+      final ce = group.target.dbCE;
+      if (ce == null) return false;
+      return CraftFilterPage.filter(ceFilterData, ce, status: mstData.getSvtEquipStatus(group.target));
+    }).toList();
     if (groups.isEmpty) {
       return [
         const Padding(
@@ -372,11 +423,16 @@ class _SvtEquipCombinePageState extends State<SvtEquipCombinePage> with FakerRun
         ),
       ];
     }
-    return [for (final group in groups) _buildLimitBreakRow(group)];
+    final mainRemaining = runtime.combine.svtEquipMainRemaining;
+    return [for (final group in groups) _buildLimitBreakRow(group, mainRemaining)];
   }
 
   void _syncLimitBreakSelection() {
-    final ids = mstData.userSvt.map((card) => card.id).toList(); // no need sort
+    final ids = [
+      for (final card in mstData.userSvt) card.id, // no need sort
+      if (includeStorage)
+        for (final card in mstData.userSvtStorage) card.id,
+    ];
     final hash = Object.hashAll(ids);
     if (_limitBreakInventoryHash == hash) return;
     _limitBreakInventoryHash = hash;
@@ -397,9 +453,12 @@ class _SvtEquipCombinePageState extends State<SvtEquipCombinePage> with FakerRun
     );
   }
 
-  Widget _buildLimitBreakRow(SvtEquipLimitBreakGroup group) {
+  Widget _buildLimitBreakRow(SvtEquipLimitBreakGroup group, int mainRemaining) {
     final selectedIds = _selectedLimitBreakIds(group);
     final selected = group.selectedFrom(selectedIds);
+    final takeoutCount = runtime.combine.storageTakeoutIds([group.target, ...selected]).length;
+    // an over-cap inventory must not block rows that need no takeout
+    final enoughRoom = takeoutCount == 0 || takeoutCount <= mainRemaining;
     return Padding(
       key: ValueKey('limit-break-${group.target.svtId}'),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -409,7 +468,7 @@ class _SvtEquipCombinePageState extends State<SvtEquipCombinePage> with FakerRun
           _limitBreakCard(group.target, target: true),
           const Padding(
             padding: EdgeInsets.only(top: 24, left: 2, right: 2),
-            child: Icon(Icons.chevron_right, size: 16),
+            child: Icon(Icons.chevron_left, size: 16),
           ),
           Expanded(
             child: SingleChildScrollView(
@@ -417,15 +476,15 @@ class _SvtEquipCombinePageState extends State<SvtEquipCombinePage> with FakerRun
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (var index = 0; index < group.copies.length; index++)
-                    _limitBreakCard(
-                      group.copies[index],
-                      selected: selectedIds.contains(group.copies[index].id),
-                      isMaterial: group.isMaterial(group.copies[index]),
-                      onTap: group.isMaterial(group.copies[index])
-                          ? () => _toggleLimitBreakMaterial(group, group.copies[index].id)
-                          : () {},
-                    ),
+                  for (final card in group.copies)
+                    if (group.isMaterial(card))
+                      _limitBreakCard(
+                        card,
+                        selected: selectedIds.contains(card.id),
+                        onTap: () => _toggleLimitBreakMaterial(group, card.id),
+                      )
+                    else
+                      _limitBreakCard(card),
                 ],
               ),
             ),
@@ -435,14 +494,16 @@ class _SvtEquipCombinePageState extends State<SvtEquipCombinePage> with FakerRun
             mainAxisSize: MainAxisSize.min,
             children: [
               buildCompactButton(
-                enabled: !runtime.runningTask.value,
+                enabled: !runtime.runningTask.value && enoughRoom,
                 onPressed: selected.isEmpty ? null : () => _enhanceLimitBreak(group, selectedIds),
                 text: S.current.enhance,
               ),
               const SizedBox(height: 4),
               Text(
-                '${selected.length}/${group.maxMaterialCount}\n可用 ${group.materials.length}\n总 ${group.totalCount}',
-                style: Theme.of(context).textTheme.labelSmall,
+                '${selected.length}/${group.maxMaterialCount}\n可用 ${group.materials.length}\n总 ${group.totalCount}'
+                '${takeoutCount > 0 ? '\n移出 $takeoutCount/余 $mainRemaining' : ''}',
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: enoughRoom ? null : Theme.of(context).colorScheme.error),
                 textAlign: .center,
               ),
             ],
@@ -463,16 +524,14 @@ class _SvtEquipCombinePageState extends State<SvtEquipCombinePage> with FakerRun
     });
   }
 
-  Widget _limitBreakCard(
-    UserServantEntity card, {
-    bool target = false,
-    bool selected = false,
-    bool isMaterial = false,
-    VoidCallback? onTap,
-  }) {
+  Widget _limitBreakCard(UserServantEntity card, {bool target = false, bool selected = false, VoidCallback? onTap}) {
     final ce = card.dbCE;
-    final colors = Theme.of(context).colorScheme;
-    final notSelectable = !target && !isMaterial;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final notSelectable = !target && onTap == null;
+    final labelStyle = notSelectable
+        ? theme.textTheme.labelSmall?.copyWith(color: colors.onSurface.withValues(alpha: 0.6))
+        : theme.textTheme.labelSmall;
     Widget child = SizedBox(
       width: 60,
       child: Column(
@@ -486,16 +545,17 @@ class _SvtEquipCombinePageState extends State<SvtEquipCombinePage> with FakerRun
               borderRadius: BorderRadius.circular(6),
             ),
             child: Opacity(
-              opacity: notSelectable ? 0.55 : 1,
+              opacity: notSelectable ? 0.65 : 1,
               child:
-                  ce?.iconBuilder(context: context, width: 48, jumpToDetail: onTap == null) ??
+                  ce?.iconBuilder(context: context, width: 48, jumpToDetail: target) ??
                   const Icon(Icons.image_not_supported),
             ),
           ),
           Text(
-            '${card.isLocked() ? "🔐" : ""}Lv.${card.lv}\n${card.limitCount}/4${card.isChoice() ? " ✴️" : ""}',
+            '${card.isLocked() ? "🔐" : ""}${runtime.combine.isInStorage(card) ? "📦" : ""}'
+            'Lv.${card.lv}\n${card.limitCount}/4${card.isChoice() ? " ✴️" : ""}',
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.labelSmall,
+            style: labelStyle,
           ),
           Text(
             card.createdAt
@@ -503,10 +563,9 @@ class _SvtEquipCombinePageState extends State<SvtEquipCombinePage> with FakerRun
                 .toStringShort(omitSec: true)
                 .replaceFirstMapped(RegExp(r'^20\d\d'), (repl) => repl.group(0)!.substring(2)),
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.labelSmall,
+            style: labelStyle,
           ),
-          if (target || notSelectable)
-            Text(target ? S.current.target : '不可选', style: Theme.of(context).textTheme.labelSmall),
+          if (target || notSelectable) Text(target ? S.current.target : '不可选', style: labelStyle),
         ],
       ),
     );
@@ -517,7 +576,22 @@ class _SvtEquipCombinePageState extends State<SvtEquipCombinePage> with FakerRun
   }
 
   Future<void> _enhanceLimitBreak(SvtEquipLimitBreakGroup group, Set<int> selectedIds) async {
-    final lockedMaterials = group.selectedFrom(selectedIds).where((card) => card.isLocked()).toList();
+    final selected = group.selectedFrom(selectedIds);
+    final takeoutIds = runtime.combine.storageTakeoutIds([group.target, ...selected]);
+    if (takeoutIds.isNotEmpty) {
+      final remaining = runtime.combine.svtEquipMainRemaining;
+      final includesTarget = takeoutIds.contains(group.target.id);
+      final confirmed = await SimpleConfirmDialog(
+        title: const Text('移出保管室'),
+        content: Text(
+          '将从保管室移出 ${takeoutIds.length} 张到所持'
+          '${includesTarget ? '（含目标卡）' : ''}。\n所持剩余 $remaining，移出后需再手动放回。',
+        ),
+      ).showDialog(context);
+      if (confirmed != true) return;
+      if (!mounted) return;
+    }
+    final lockedMaterials = selected.where((card) => card.isLocked()).toList();
     if (lockedMaterials.isNotEmpty) {
       final confirmed = await SimpleConfirmDialog(
         title: const Text('将解锁材料'),
@@ -528,7 +602,11 @@ class _SvtEquipCombinePageState extends State<SvtEquipCombinePage> with FakerRun
     }
     await runtime.runTask(() async {
       try {
-        await runtime.combine.svtEquipLimitBreak(preview: group, materialIds: selectedIds);
+        await runtime.combine.svtEquipLimitBreak(
+          preview: group,
+          materialIds: selectedIds,
+          includeStorage: includeStorage,
+        );
       } finally {
         options.combineUserSvtIds.removeWhere((id) => !mstData.userSvt.containsKey(id));
         if (!mstData.userSvt.containsKey(options.targetUserSvtId)) options.targetUserSvtId = 0;

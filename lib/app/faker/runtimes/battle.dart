@@ -22,16 +22,22 @@ class FakerRuntimeBattle extends FakerRuntimeBase {
   AutoBattleOptions get battleOption => agent.user.curBattleOption;
 
   Future<bool> selectQuest(int questId, {Quest? quest}) async {
+    final battleOption = this.battleOption;
     quest ??= db.gameData.quests[questId];
     if (questId > 0 && quest == null) {
+      final previousSelection = (battleOption.questId, battleOption.questPhase);
       quest = await showEasyLoading(() => AtlasApi.quest(questId, region: agent.user.region));
+      if (runtime.runningTask.value ||
+          !identical(battleOption, this.battleOption) ||
+          previousSelection != (battleOption.questId, battleOption.questPhase)) {
+        return false;
+      }
     }
     if (quest == null || quest.flags.contains(QuestFlag.superBoss)) {
       EasyLoading.showError('Invalid Quest');
       return false;
     }
 
-    final battleOption = this.battleOption;
     battleOption.questId = questId;
     final userQuest = mstData.userQuest[questId];
     if (mstData.isLoggedIn) {
@@ -66,14 +72,7 @@ class FakerRuntimeBattle extends FakerRuntimeBase {
     if (battleOption.recoverIds.isNotEmpty && battleOption.waitApRecover) {
       throw SilentException('Do not turn on both apple recover and wait AP recover');
     }
-    final questPhaseEntity = await AtlasApi.questPhase(
-      battleOption.questId,
-      battleOption.questPhase,
-      region: agent.user.region,
-    );
-    if (questPhaseEntity == null) {
-      throw SilentException('quest not found');
-    }
+    QuestPhase questPhaseEntity = await _loadQuestPhase(battleOption.questPhase);
     final userQuest = mstData.userQuest[battleOption.questId];
     if (questPhaseEntity.flags.contains(QuestFlag.dropFirstTimeOnly) &&
         userQuest != null &&
@@ -91,10 +90,32 @@ class FakerRuntimeBattle extends FakerRuntimeBase {
         throw SilentException('Do not loop dropFirstTimeOnly quests');
       }
     }
-    if (battleOption.loopCount > 1 &&
-        !(questPhaseEntity.afterClear == QuestAfterClearType.repeatLast &&
-            battleOption.questPhase == questPhaseEntity.phases.lastOrNull)) {
-      throw SilentException('Not repeatable quest or phase');
+    if (battleOption.loopCount > 1) {
+      final phaseError = _loopPhaseError(questPhaseEntity);
+      if (phaseError != null) {
+        throw SilentException(phaseError);
+      }
+      // Quest progresses phase by phase instead of repeating, so make the
+      // "will advance and then stop" behavior explicit before starting.
+      if (!_isRepeatablePhase(questPhaseEntity)) {
+        if (!runtime.mounted) {
+          throw SilentException('Loop ×${battleOption.loopCount} needs confirmation but not mounted');
+        }
+        final confirm = await runtime.showLocalDialog(
+          SimpleConfirmDialog(
+            title: Text('Loop ×${battleOption.loopCount}: Non-repeatable Quest'),
+            content: Text(
+              '${questPhaseEntity.lNameWithChapter}  '
+              'P${battleOption.questPhase}/${questPhaseEntity.phases.lastOrNull}\n'
+              '${userQuest?.getText() ?? 'Not started'}\n'
+              'This quest advances to the next phase after each clear and stops when all phases are cleared.',
+            ),
+          ),
+        );
+        if (confirm != true) {
+          throw SilentException('Cancel looping a non-repeatable quest');
+        }
+      }
     }
     if (battleOption.winTargetItemNum.isNotEmpty && !questPhaseEntity.flags.contains(QuestFlag.actConsumeBattleWin)) {
       throw SilentException('Win target drops should be used only if Quest has flag actConsumeBattleWin');
@@ -151,6 +172,14 @@ class FakerRuntimeBattle extends FakerRuntimeBase {
       if (stopLoopFlag) {
         stopLoopFlag = false;
         throw SilentException('Manual Stop Loop');
+      }
+
+      // Re-read the current phase each round so AP/flags/afterClear follow the
+      // phase actually being fought instead of the one the loop started with.
+      questPhaseEntity = await _loadQuestPhase(battleOption.questPhase);
+      final phaseError = _loopPhaseError(questPhaseEntity);
+      if (phaseError != null) {
+        throw SilentException('$phaseError, stopped at $finishedCount/$totalCount battles');
       }
 
       runtime.checkSvtKeep();
@@ -258,8 +287,9 @@ class FakerRuntimeBattle extends FakerRuntimeBase {
       }
 
       final userQuest = mstData.userQuest[questPhaseEntity.id];
-      if (userQuest != null && userQuest.clearNum == 0 && questPhaseEntity.phases.contains(userQuest.questPhase + 1)) {
-        battleOption.questPhase = userQuest.questPhase + 1;
+      if (userQuest != null && userQuest.clearNum == 0) {
+        final nextPhase = questPhaseEntity.phases.where((e) => e > userQuest.questPhase).firstOrNull;
+        if (nextPhase != null) battleOption.questPhase = nextPhase;
       }
       for (final item in resultResp.data.mstData.userItem) {
         runtime.agentData.battleTotalRewards.addNum(item.itemId, 0);
@@ -287,6 +317,36 @@ class FakerRuntimeBattle extends FakerRuntimeBase {
         barrierDismissible: false,
       );
     }
+  }
+
+  Future<QuestPhase> _loadQuestPhase(int phase) async {
+    final questPhase = await AtlasApi.questPhase(battleOption.questId, phase, region: agent.user.region);
+    if (questPhase == null) {
+      throw SilentException('Quest ${battleOption.questId}/$phase not found');
+    }
+    return questPhase;
+  }
+
+  /// Only the last phase of a `repeatLast` quest can be fought again after clear.
+  bool _isRepeatablePhase(QuestPhase questPhase) {
+    return questPhase.afterClear == QuestAfterClearType.repeatLast &&
+        battleOption.questPhase == questPhase.phases.lastOrNull;
+  }
+
+  /// A quest progresses phase by phase: an uncleared phase is playable, while a
+  /// cleared phase that cannot repeat means every phase has been cleared.
+  /// Checked before each setup request so the loop never fights a closed phase.
+  String? _loopPhaseError(QuestPhase questPhase) {
+    if (_isRepeatablePhase(questPhase)) return null;
+    final userQuest = mstData.userQuest[battleOption.questId];
+    if (userQuest == null) return null;
+    if (userQuest.clearNum > 0) {
+      return 'All phases cleared (${userQuest.getText()})';
+    }
+    if (userQuest.questPhase >= questPhase.phase) {
+      return 'Phase ${questPhase.phase} is not repeatable (${userQuest.getText()})';
+    }
+    return null;
   }
 
   Future<FResponse> battleSetupWithOptions(AutoBattleOptions options) async {
@@ -322,7 +382,7 @@ class FakerRuntimeBattle extends FakerRuntimeBase {
       throw SilentException('Finding support but not supported flags: $notSupportedFlags');
     }
 
-    await _checkQuestCondition(questPhaseEntity, options.checkQuestCondition);
+    await _checkQuestCondition(questPhaseEntity, options.questCondDefault);
 
     if (questPhaseEntity.restrictions.any(
       (restriction) => restriction.restriction.type == RestrictionType.dataLostBattleUniqueSvt,
@@ -332,7 +392,7 @@ class FakerRuntimeBattle extends FakerRuntimeBase {
 
     final curAp = mstData.user!.calCurAp();
     if (questPhaseEntity.consumeType.useAp) {
-      final consume = options.isApHalf ? questPhaseEntity.consume ~/ 2 : questPhaseEntity.consume;
+      final consume = getQuestApConsume(options.questId, questPhaseEntity.consume);
       if (curAp < consume) {
         throw Exception('AP not enough: $curAp<$consume');
       }
@@ -587,7 +647,7 @@ class FakerRuntimeBattle extends FakerRuntimeBase {
               if (!supportEquipMaxLimitBreak || svtInfo.equipTarget2?.limitCount == 4) svtInfo.equipTarget2?.svtId,
               if (!supportEquipMaxLimitBreak || svtInfo.equipTarget3?.limitCount == 4) svtInfo.equipTarget3?.svtId,
             ],
-          }.whereType<int>().toSet();
+          }.nonNulls.toSet();
           if (followerEquipIds.isEmpty) continue;
           if (followerEquipIds.isNotEmpty) {
             if (supportEquipIds.toSet().intersection(followerEquipIds).isEmpty) continue;
@@ -789,27 +849,33 @@ class FakerRuntimeBattle extends FakerRuntimeBase {
     _sentFriendRequestIds.add(friendId);
   }
 
-  Future<void> _checkQuestCondition(QuestPhase questPhase, bool checkCond) async {
+  Future<void> _checkQuestCondition(QuestPhase questPhase, bool? condDefault) async {
     final now = DateTime.now().timestamp;
     if (questPhase.openedAt > now || questPhase.closedAt < now) {
-      throw SilentException('quest not open');
+      final userQuest = mstData.userQuest[questPhase.id];
+      if (userQuest != null && userQuest.hasStatusFlag(.purchasedRarePri)) {
+        // rp open
+      } else {
+        throw SilentException('quest not open');
+      }
     }
 
-    if (checkCond) {
-      for (final release in questPhase.releaseOverwrites) {
-        if (release.startedAt > now || now > release.endedAt) continue;
-        if (runtime.condCheck.isCondOpen(release.condType, release.condId, release.condNum) ?? false) {
-          return;
-        }
+    if (condDefault == null) return;
+    // `isCondOpen` covers quest/quest phase clear and other common types;
+    // [condDefault] is the result for types it cannot evaluate.
+    for (final release in questPhase.releaseOverwrites) {
+      if (release.startedAt > now || now > release.endedAt) continue;
+      if (runtime.condCheck.isCondOpen(release.condType, release.condId, release.condNum) ?? condDefault) {
+        return;
       }
+    }
 
-      for (final release in questPhase.releaseConditions) {
-        if (!(runtime.condCheck.isCondOpen(release.type, release.targetId, release.value) ?? false)) {
-          throw SilentException(
-            'Condition failed: ${release.type.name}-${release.targetId}-${release.value}\n${release.closedMessage}'
-                .trim(),
-          );
-        }
+    for (final release in questPhase.releaseConditions) {
+      if (!(runtime.condCheck.isCondOpen(release.type, release.targetId, release.value) ?? condDefault)) {
+        throw SilentException(
+          'Condition failed: ${release.type.name}-${release.targetId}-${release.value}\n${release.closedMessage}'
+              .trim(),
+        );
       }
     }
   }
@@ -894,7 +960,7 @@ class FakerRuntimeBattle extends FakerRuntimeBase {
       }
     }
     if (quest.consumeType.useAp) {
-      final apConsume = option.isApHalf ? quest.consume ~/ 2 : quest.consume;
+      final apConsume = getQuestApConsume(quest.id, quest.consume);
       if (mstData.user!.calCurAp() >= apConsume) return;
       List<int> recoverIds = option.recoverIds.toList();
       if (option.goldApplePrior && recoverIds.length > 1) {
@@ -964,6 +1030,78 @@ class FakerRuntimeBattle extends FakerRuntimeBase {
     }
   }
 
+  /// Quest AP campaigns (`questAp` / `questApFirstTime`) in effect right now.
+  List<EventCampaign> questApCampaigns(int questId) {
+    final now = DateTime.now().timestamp;
+    final userQuest = mstData.userQuest[questId];
+    final isCleared = userQuest != null && userQuest.clearNum > 0;
+    final result = <EventCampaign>[];
+    for (final event in runtime.gameData.timerData.events.values) {
+      if (event.startedAt > now || event.endedAt <= now) continue;
+      for (final campaign in event.campaigns) {
+        switch (campaign.target) {
+          case .questAp:
+            break;
+          case .questApFirstTime:
+            if (isCleared) continue;
+            break;
+          default:
+            continue;
+        }
+        if (!isQuestCampaign(campaign, event, questId)) continue;
+        result.add(campaign);
+      }
+    }
+    return result;
+  }
+
+  /// Whether [campaign] of [event] targets [questId]. A campaign may narrow its
+  /// scope via its own target lists, otherwise the event quest list applies.
+  bool isQuestCampaign(EventCampaign campaign, Event event, int questId) {
+    if (campaign.targetIds.contains(questId)) return true;
+    final quest = runtime.gameData.timerData.allQuests[questId] ?? db.gameData.quests[questId];
+    if (quest != null) {
+      if (campaign.warIds.contains(quest.warId)) return true;
+      final war = quest.war;
+      if (war != null &&
+          campaign.warGroupIds.isNotEmpty &&
+          war.groups.any((e) => campaign.warGroupIds.contains(e.id))) {
+        return true;
+      }
+    }
+    // `isCampaignQuest` ignores the phase of EventQuest entries.
+    return campaign.targetIds.isEmpty &&
+        campaign.warIds.isEmpty &&
+        campaign.warGroupIds.isEmpty &&
+        event.isCampaignQuest(questId);
+  }
+
+  /// The AP cost of one battle. An effective campaign replaces the manual
+  /// [AutoBattleOptions.isApHalf]; several campaigns fall back to it because
+  /// Atlas does not export the server's groupId/priority data.
+  int getQuestApConsume(int questId, int baseConsume) {
+    final campaigns = questApCampaigns(questId);
+    final campaignConsume = campaigns.length == 1 ? calcCampaignApConsume(baseConsume, campaigns.single) : null;
+    return campaignConsume ?? (battleOption.isApHalf ? baseConsume ~/ 2 : baseConsume);
+  }
+
+  /// Mirrors `QuestEntity.GetCampaignCostCalcValue` + `getActConsume`:
+  /// `multiplication` holds a per-mille value, `fixedValue` is the absolute AP.
+  static int? calcCampaignApConsume(int baseConsume, EventCampaign campaign) {
+    switch (campaign.calcType) {
+      case EventCombineCalc.fixedValue:
+        return campaign.value;
+      case EventCombineCalc.multiplication:
+        if (campaign.value < 1) return baseConsume;
+        if (baseConsume == 0) return 0;
+        final total = baseConsume * campaign.value;
+        return total < 1000 ? 1 : total ~/ 1000;
+      case EventCombineCalc.addition:
+      case EventCombineCalc.none:
+        return null;
+    }
+  }
+
   void _checkFriendship(AutoBattleOptions option, QuestPhase questPhase) {
     final deck = questPhase.isUseUserEventDeck()
         ? mstData.userEventDeck[UserEventDeckEntity.createPK(
@@ -995,17 +1133,16 @@ class FakerRuntimeBattle extends FakerRuntimeBase {
     }
   }
 
-  /// Warns when the fixed support CE grants less team bond bonus than Chaldea Tea Time.
+  /// Compares the highest estimated bonus from one configured support CE with Chaldea Tea Time.
   ///
-  /// Only [AutoBattleOptions.supportEquipIds] is checked, in both grand and normal battles.
-  /// When it holds exactly one bond-bonus CE it can be evaluated; with several candidates the
-  /// friend's actual CE is unknown. `grandSupportEquipIds` is never validated.
+  /// Candidates are the single CE in [AutoBattleOptions.supportEquipIds] plus, on grand battles,
+  /// the single CE in [AutoBattleOptions.grandSupportEquipIds]. Grand support may satisfy both
+  /// filters at once. This check compares CEs individually because the filters do not fix their
+  /// equip slots. If a list has several candidates, skip the estimate.
   Future<void> _checkSupportEquipBondBonus(AutoBattleOptions option, QuestPhase questPhase) async {
     if (option.supportEquipIds.length != 1) return;
-    final ce = db.gameData.craftEssencesById[option.supportEquipIds.first];
-    if (ce == null) return;
-    final effects = CeBondEffect.extractAll(ce, option.supportEquipMaxLimitBreak, questPhase, support: true);
-    if (effects.isEmpty) return; // not a bond-bonus CE
+    final grandCeIds = questPhase.isUseGrandBoard ? option.grandSupportEquipIds : const <int>{};
+    if (grandCeIds.length > 1) return;
 
     // Only own servants receive the team effect; the support slot (isFollowerSvt) does not.
     final deck = questPhase.isUseUserEventDeck()
@@ -1022,19 +1159,33 @@ class FakerRuntimeBattle extends FakerRuntimeBase {
     }
     if (teamTraits.isEmpty) return;
 
-    // The support servant is a virtual wearer without traits.
-    final teamEffects = effects
-        .where((effect) => effect.scope == BondEffectScope.team && effect.wearerMatches(const []))
-        .toList();
-    var teamBonus = 0;
-    for (final effect in teamEffects) {
-      teamBonus += effect.rate * teamTraits.where(effect.targetMatches).length;
+    CraftEssence? bestCe;
+    int bestBonus = 0;
+    for (final ceId in {option.supportEquipIds.first, ...grandCeIds}) {
+      final ce = db.gameData.craftEssencesById[ceId];
+      if (ce == null) continue;
+      final effects = CeBondEffect.extractAll(ce, option.supportEquipMaxLimitBreak, questPhase, support: true);
+      if (effects.isEmpty) continue; // not a bond-bonus CE
+      // The support servant is a virtual wearer without traits.
+      final teamEffects = effects.where(
+        (effect) => effect.scope == BondEffectScope.team && effect.wearerMatches(const []),
+      );
+      int teamBonus = 0;
+      for (final effect in teamEffects) {
+        teamBonus += effect.rate * teamTraits.where(effect.targetMatches).length;
+      }
+      if (bestCe == null || teamBonus > bestBonus) {
+        bestCe = ce;
+        bestBonus = teamBonus;
+      }
     }
+    if (bestCe == null) return;
+    final bestCeName = bestCe.lName.l;
 
     // CE 9403520 "Chaldea Tea Time" grants +15% bond to every servant (rate unit: 150).
     const int teaTimeRate = 150;
     final benchmark = teaTimeRate * teamTraits.length;
-    if (teamBonus >= benchmark) return;
+    if (bestBonus >= benchmark) return;
     if (!runtime.mounted) return;
 
     String pct(int rate) => '${(rate / 10).toStringAsFixed(1)}%';
@@ -1042,17 +1193,18 @@ class FakerRuntimeBattle extends FakerRuntimeBase {
       SimpleConfirmDialog(
         title: const Text('Support CE Bond Bonus'),
         content: Text(
-          'Support CE: ${ce.lName.l}\n'
-          'Team bond bonus: ${pct(teamBonus)} vs ${pct(teaTimeRate)} × ${teamTraits.length} '
+          'Best single support CE: $bestCeName\n'
+          'Estimated team bonus from that CE: ${pct(bestBonus)} vs ${pct(teaTimeRate)} × ${teamTraits.length} '
           '= ${pct(benchmark)} (Chaldea Tea Time, 9403520)\n'
-          'You can switch to a higher-bonus support CE, or keep looping without changing it.',
+          '${grandCeIds.isEmpty ? '' : 'Grand support CEs can contribute together when equipped in active slots.\n'}'
+          'A higher-bonus support CE may be available.',
         ),
         confirmText: 'Continue',
         cancelText: 'Cancel',
       ),
     );
     if (confirm != true) {
-      throw SilentException('Change the support CE (${ce.lName.l}) then restart the loop');
+      throw SilentException('Change the support CE ($bestCeName) then restart the loop');
     }
   }
 }

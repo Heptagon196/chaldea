@@ -86,9 +86,12 @@ class BattleData {
   final BattleLogger battleLogger = BattleLogger();
   BuildContext? context;
 
+  BattleData({this.delegate});
+
   bool get mounted => context != null && context!.mounted;
 
   QuestPhase? niceQuest;
+
   int? get eventId => niceQuest?.war?.eventId;
   Stage? curStage;
   FieldAiManager fieldAi = FieldAiManager();
@@ -365,12 +368,13 @@ class BattleData {
     await initActorSkills(enemies);
 
     // start wave
+    await fieldAi.actWaveStartAnimation(this);
+    await fieldAi.actFinalChapterRaidOpening(this);
     await fieldAi.actWaveStart(this);
 
     for (final svt in nonnullActors) {
       await svt.enterField(this);
     }
-    await fieldAi.actWaveStartAnimation(this);
 
     for (final svt in nonnullActors) {
       await svt.activateBuff(this, BuffAction.functionWavestart);
@@ -556,6 +560,7 @@ class BattleData {
     }
     await initActorSkills(newEnemies);
 
+    await fieldAi.actWaveStartAnimation(this);
     await fieldAi.actWaveStart(this);
 
     for (final enemy in nonnullEnemies) {
@@ -671,7 +676,7 @@ class BattleData {
       fieldAi = FieldAiManager();
     }
     if (options.simulateAi) {
-      await fieldAi.fetchAiData();
+      await fieldAi.fetchAiData(this);
     }
   }
 
@@ -816,6 +821,24 @@ class BattleData {
 
   bool _executing = false;
   bool get isRunning => _executing;
+
+  Future<T?> fetchResource<T>(String label, Object id, Future<T?> Function() fetch, {bool showLoading = true}) async {
+    final message = '${S.current.download} ${S.current.failed}';
+    try {
+      final data = await (showLoading ? showEasyLoading(fetch, mask: true) : fetch());
+      if (data == null) recorder.error(label: label, id: id, message: message);
+      return data;
+    } catch (_) {
+      recorder.error(label: label, id: id, message: message);
+      rethrow;
+    }
+  }
+
+  Future<BaseSkill?> loadSkill(int id, {bool showLoading = true}) async {
+    return db.gameData.baseSkills[id] ??
+        await fetchResource(S.current.skill, id, () => AtlasApi.skill(id), showLoading: showLoading);
+  }
+
   Future<T?> tryAcquire<T>(Future<T> Function() task) async {
     if (_executing) {
       EasyLoading.showError('Previous task is still running');
@@ -937,8 +960,7 @@ class BattleData {
 
     if (criticalStars >= 20) {
       final aiSkillId = 94152227;
-      BaseSkill? skill = db.gameData.baseSkills[aiSkillId];
-      skill ??= await showEasyLoading(() => AtlasApi.skill(aiSkillId), mask: true);
+      final skill = await loadSkill(aiSkillId);
       if (skill != null) {
         final skillInfo = BattleSkillInfoData(skill, type: SkillInfoType.fieldAi);
         battleLogger.action('Final Chapter No.2 Raid - Field AI Skill: ${skill.lName.l}');
@@ -949,8 +971,7 @@ class BattleData {
     }
     if (criticalStars >= 30) {
       final aiSkillId = 94152228;
-      BaseSkill? skill = db.gameData.baseSkills[aiSkillId];
-      skill ??= await showEasyLoading(() => AtlasApi.skill(aiSkillId), mask: true);
+      final skill = await loadSkill(aiSkillId);
       if (skill != null) {
         final skillInfo = BattleSkillInfoData(skill, type: SkillInfoType.fieldAi);
         battleLogger.action('Final Chapter No.2 Raid - Field AI Skill: ${skill.lName.l}');
@@ -1597,7 +1618,7 @@ class BattleData {
       return targetIndex;
     }
     if (isEnemy && niceQuest?.flags.contains(QuestFlag.enemyImmediateAppear) == true) {
-      final minUniqueId = Maths.min(actorList.whereType<BattleServantData>().map((e) => e.uniqueId), -1);
+      final minUniqueId = Maths.min(actorList.nonNulls.map((e) => e.uniqueId), -1);
       if (minUniqueId < 0) return -1;
       for (final (index, actor) in actorList.indexed) {
         if (actor?.uniqueId == minUniqueId) {

@@ -1,13 +1,9 @@
-.agents/skills
-.trae/skills
-.superpowers
-
-
 # Custom
 .widget_preview/
 lib/test.dart
 /adb
 .cookies/
+/res/web/*.html
 
 # Miscellaneous
 *.class

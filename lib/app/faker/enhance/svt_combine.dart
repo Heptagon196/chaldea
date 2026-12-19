@@ -10,7 +10,6 @@ import 'package:chaldea/packages/logger.dart';
 import 'package:chaldea/utils/utils.dart';
 import 'package:chaldea/widgets/widgets.dart';
 
-import '../../modules/battle/formation/formation_card.dart';
 import '../_shared/faker_ui.dart';
 import '../_shared/select_svt.dart';
 import '../runtime.dart';
@@ -33,7 +32,7 @@ class _SvtCombinePageState extends State<SvtCombinePage> with FakerRuntimeStateM
 
   List<UserServantEntity> get _npMaterials {
     _selection.materialUserSvtIds.removeWhere((id) => mstData.userSvt[id] == null);
-    return _selection.materialUserSvtIds.map((id) => mstData.userSvt[id]).whereType<UserServantEntity>().toList();
+    return [for (final id in _selection.materialUserSvtIds) ?mstData.userSvt[id]];
   }
 
   @override
@@ -87,6 +86,7 @@ class _SvtCombinePageState extends State<SvtCombinePage> with FakerRuntimeStateM
     final baseUserSvt = mstData.userSvt[options.baseUserSvtId];
     final collection = mstData.userSvtCollection[baseUserSvt?.svtId];
     final svt = baseUserSvt?.dbSvt;
+    final maxLv = baseUserSvt?.maxLv;
     final expData = svt?.getCurLvExpData(baseUserSvt?.lv ?? 0, baseUserSvt?.exp ?? 0);
     final bondData = svt?.getCurLvBondData(collection?.friendshipRank ?? 0, collection?.friendship ?? 0);
 
@@ -111,15 +111,25 @@ class _SvtCombinePageState extends State<SvtCombinePage> with FakerRuntimeStateM
             ),
             if (baseUserSvt != null) ...[
               Text(
-                '${baseUserSvt.isLocked() ? "🔐 " : ""}Lv.${baseUserSvt.lv}/${baseUserSvt.maxLv}'
+                '${baseUserSvt.isLocked() ? "🔐 " : ""}Lv.${baseUserSvt.lv}/$maxLv'
                 ' limit ${[baseUserSvt.limitCount, if (baseUserSvt.exceedCount > 0) baseUserSvt.exceedCount].join("+")}'
                 ' NP${baseUserSvt.treasureDeviceLv1} exp next ${expData?.next.formatSep()}',
               ),
-              if (expData != null) BondProgress(value: expData.elapsed, total: expData.total),
+              if (expData != null)
+                LevelProgressBar(
+                  elapsed: expData.elapsed,
+                  total: expData.total,
+                  atLimit: maxLv != null && baseUserSvt.lv >= maxLv,
+                ),
               Text(
                 'bond ${collection?.friendshipRank}/${collection?.maxFriendshipRank}  next ${bondData?.next.formatSep()}',
               ),
-              if (bondData != null) BondProgress(value: bondData.elapsed, total: bondData.total),
+              if (bondData != null)
+                LevelProgressBar(
+                  elapsed: bondData.elapsed,
+                  total: bondData.total,
+                  atLimit: collection?.isReachBondLimit,
+                ),
               Text(
                 'skill ${baseUserSvt.skillLv1}/${baseUserSvt.skillLv2}/${baseUserSvt.skillLv3} '
                 ' append ${mstData.getSvtAppendSkillLvs(baseUserSvt).join("/")}',
@@ -135,6 +145,7 @@ class _SvtCombinePageState extends State<SvtCombinePage> with FakerRuntimeStateM
   Widget get body {
     final baseUserSvt = mstData.userSvt[options.baseUserSvtId];
     final collection = mstData.userSvtCollection[baseUserSvt?.svtId];
+    final bondLimitItemId = collection?.bondLimitUpgradeItemId;
     final svt = baseUserSvt?.dbSvt;
     Map<int, int> materialCounts = {};
     for (final userSvt in mstData.userSvt) {
@@ -163,7 +174,7 @@ class _SvtCombinePageState extends State<SvtCombinePage> with FakerRuntimeStateM
                   if (userSvt.isLocked()) {
                     final confirm = await SimpleConfirmDialog(
                       title: const Text('解锁从者'),
-                      content: Text('确定解锁 ${userSvt.dbSvt?.lName.l ?? "#${userSvt.svtId}"}？'),
+                      content: Text('确定解锁 ${(userSvt.dbSvt ?? userSvt.dbEntity)?.lName.l ?? "#${userSvt.svtId}"}？'),
                     ).showDialog(context);
                     if (!mounted || confirm != true) return;
                   }
@@ -182,7 +193,27 @@ class _SvtCombinePageState extends State<SvtCombinePage> with FakerRuntimeStateM
       ),
       DividerWithTitle(title: S.current.enhance),
       FilterGroup<int>(
-        title: Text(S.current.rarity),
+        title: Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('${S.current.rarity}  ('),
+            DropdownButtonHideUnderline(
+              child: DropdownButton<bool?>(
+                value: options.svtMaterialClassBonus,
+                style: Theme.of(context).textTheme.bodyMedium,
+                alignment: .centerEnd,
+                items: const [
+                  DropdownMenuItem(value: null, child: Text('职阶不限')),
+                  DropdownMenuItem(value: true, child: Text('有职阶加成')),
+                  DropdownMenuItem(value: false, child: Text('无职阶加成')),
+                ],
+                onChanged: (value) => runtime.lockTask(() => options.svtMaterialClassBonus = value),
+              ),
+            ),
+            const Text(')'),
+          ],
+        ),
         options: const [1, 2, 3, 4, 5],
         values: FilterGroupData(options: options.svtMaterialRarities),
         onFilterChanged: (v, _) async {
@@ -347,13 +378,15 @@ class _SvtCombinePageState extends State<SvtCombinePage> with FakerRuntimeStateM
         ),
         ListTile(
           title: Text('圣杯转临'),
-          subtitle: Wrap(
-            spacing: 2,
-            children: [
-              _item(Items.grailId, 1),
-              if (baseUserSvt.lv >= 100 && svt.coin != null) _item(svt.coin!.item.id, 30),
-            ],
-          ),
+          subtitle: baseUserSvt.lv < 120
+              ? Wrap(
+                  spacing: 2,
+                  children: [
+                    _item(Items.grailId, 1),
+                    if (baseUserSvt.lv >= 100 && svt.coin != null) _item(svt.coin!.item.id, 30),
+                  ],
+                )
+              : null,
           trailing: FilledButton(
             onPressed: checkSvtLvExceed(baseUserSvt.id)
                 ? () {
@@ -386,28 +419,19 @@ class _SvtCombinePageState extends State<SvtCombinePage> with FakerRuntimeStateM
         ),
         ListTile(
           title: Text('羁绊等级上限提升'),
-          subtitle: Wrap(children: [_item(Items.lanternId, 1)]),
+          subtitle: bondLimitItemId == null ? null : Wrap(children: [_item(bondLimitItemId, 1)]),
           trailing: FilledButton(
-            onPressed:
-                collection != null &&
-                    collection.friendshipRank < kBondLvMax &&
-                    collection.friendshipRank == collection.maxFriendshipRank
+            onPressed: bondLimitItemId != null
                 ? () {
-                    if (collection.friendshipRank >= kNormalLanternBondLvMax) {
-                      SimpleConfirmDialog(
-                        title: Text('Bond Lv ${collection.friendshipRank}>=$kNormalLanternBondLvMax'),
-                        content: Text('Unlock bond limit in game!'),
-                      ).showDialog(context);
-                      return;
-                    }
-                    final lanternNum = mstData.getItemOrSvtNum(Items.lanternId);
+                    final itemName = db.gameData.items[bondLimitItemId]?.lName.l ?? bondLimitItemId.toString();
+                    final lanternNum = mstData.getItemOrSvtNum(bondLimitItemId);
                     SimpleConfirmDialog(
                       title: Text('羁绊等级上限提升'),
-                      content: Text('${Items.lantern?.lName.l} $lanternNum-1'),
+                      content: Text('$itemName $lanternNum-1'),
                       onTapOk: () {
                         runtime.runTask(() {
-                          if (lanternNum < 1) {
-                            throw SilentException('${Items.lantern?.lName.l} not enough');
+                          if (mstData.getItemOrSvtNum(bondLimitItemId) < 1) {
+                            throw SilentException('$itemName not enough');
                           }
                           return runtime.agent.servantFriendshipExceed(baseUserSvtId: baseUserSvt.id);
                         });
@@ -698,18 +722,15 @@ class _SvtCombinePageState extends State<SvtCombinePage> with FakerRuntimeStateM
             items: npMaterials,
             onAdd: npLv >= 5 ? null : _selectNpMaterials,
             onRemove: (e) => setState(() => _selection.materialUserSvtIds.remove(e.id)),
-            itemBuilder: (context, item, handle) => InkWell(
-              onLongPress: handle.longPress,
-              child:
-                  item.dbSvt?.iconBuilder(
-                    context: context,
-                    overrideIcon: item.icon,
-                    text: '${item.isLocked() ? "🔐" : ""}Lv${item.lv}\nNP${item.treasureDeviceLv1}',
-                    width: 42,
-                    option: ImageWithTextOption(fontSize: 10),
-                  ) ??
-                  Text('#${item.svtId}'),
-            ),
+            itemBuilder: (context, item) =>
+                (item.dbSvt ?? item.dbEntity)?.iconBuilder(
+                  context: context,
+                  overrideIcon: item.icon,
+                  text: '${item.isLocked() ? "🔐" : ""}Lv${item.lv}\nNP${item.treasureDeviceLv1}',
+                  width: 42,
+                  option: ImageWithTextOption(fontSize: 10),
+                ) ??
+                Text('#${item.svtId}'),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -949,13 +970,11 @@ class _SvtCombinePageState extends State<SvtCombinePage> with FakerRuntimeStateM
   Future<void> _selectNpMaterials() async {
     final baseUserSvt = mstData.userSvt[options.baseUserSvtId];
     if (baseUserSvt == null) return;
-    // svtMaterialTd svtId = baseSvtId + 1
-    final materialTdSvtId = db.gameData.servantsById[baseUserSvt.svtId + 1]?.type == SvtType.svtMaterialTd
-        ? baseUserSvt.svtId + 1
-        : null;
+    final materialTdSvtId = Servant.getMaterialTdSvtId(baseUserSvt.svtId);
     await router.pushBuilder(
       builder: (context) => SelectUserSvtPage(
         runtime: runtime,
+        inUseUserSvtIds: [baseUserSvt.id, ..._selection.materialUserSvtIds],
         filterOverride: (userSvt, mstData) {
           return userSvt.id != baseUserSvt.id &&
               (userSvt.svtId == baseUserSvt.svtId || userSvt.svtId == materialTdSvtId) &&
@@ -1207,7 +1226,7 @@ class __SkillCombineMultiLevelStateDialog extends State<_SkillCombineMultiLevelD
 int _npCombineQp(int rarity, int curLv, int targetLv) =>
     (5000 << ((rarity <= 0 ? 2 : rarity) - 1) << (curLv - 1)) * ((1 << (targetLv - curLv)) - 1);
 
-/// A "clean" NP material: lv 1, no foukun, active skills at lv 1, no append skill investment.
+/// A "clean" NP material: lv 1, no Fou investment, and no skill investment.
 /// Append skill lv 1 = shared per-svtId unlock only; lv > 1 = per-instance investment.
 bool _isCleanNpMaterial(UserServantEntity userSvt, MasterDataManager mstData) {
   final svt = userSvt.dbEntity;
@@ -1216,6 +1235,7 @@ bool _isCleanNpMaterial(UserServantEntity userSvt, MasterDataManager mstData) {
       userSvt.lv == 1 &&
       userSvt.adjustHp == 0 &&
       userSvt.adjustAtk == 0 &&
-      userSvt.skillLvs.every((lv) => lv == 1) &&
+      // Dedicated NP materials have no active skills, so their slots can be 0.
+      userSvt.skillLvs.every((lv) => lv == 1 || (lv == 0 && svt.type == SvtType.svtMaterialTd)) &&
       mstData.getSvtAppendSkillLvs(userSvt).every((lv) => lv <= 1);
 }

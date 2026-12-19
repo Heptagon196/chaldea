@@ -12,11 +12,13 @@ import 'package:chaldea/app/modules/root/global_fab.dart';
 import 'package:chaldea/app/routes/delegate.dart';
 import 'package:chaldea/generated/l10n.dart';
 import 'package:chaldea/models/models.dart';
+import 'package:chaldea/packages/platform/platform.dart';
 import 'package:chaldea/packages/split_route/split_route.dart';
 import 'package:chaldea/utils/utils.dart';
 import 'package:chaldea/widgets/widgets.dart';
 
 import '../../routes/root_delegate.dart';
+import '../common/blank_page.dart';
 import 'multi_screenshots.dart';
 
 class WindowManager extends StatefulWidget {
@@ -39,6 +41,9 @@ class _WindowManagerState extends State<WindowManager> {
   @override
   Widget build(BuildContext context) {
     if (!root.appState.dataReady) {
+      if (root.appState.consentPending) {
+        return BlankPage(showIndicator: false);
+      }
       return BootstrapPage();
     }
     if (HostScope.isEmbedded(context)) {
@@ -336,7 +341,16 @@ class _MultipleWindowState extends State<MultipleWindow> {
         crossAxisSpacing: 8,
         children: [
           for (final (index, child) in widget.root.appState.children.indexed)
-            WindowThumb(key: ObjectKey(child), root: widget.root, index: index),
+            Stack(
+              key: ObjectKey(child),
+              fit: StackFit.expand,
+              children: [
+                WindowThumb(root: widget.root, index: index),
+                // AppKit skips native hit testing where Flutter paints an overlay above a platform view.
+                if (PlatformU.isMacOS)
+                  IgnorePointer(child: ColoredBox(color: Theme.of(context).colorScheme.scrim.withAlpha(4))),
+              ],
+            ),
         ],
       ),
     );

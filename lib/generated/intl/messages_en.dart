@@ -40,25 +40,31 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m21(year, month, day) => "for ${year}yr ${month}mo ${day}d";
 
+  static String m22(requiredAppVer) =>
+      "This app version is out of date. Update to ${requiredAppVer} or later, then generate a new report.";
+
+  static String m23(dataDate) =>
+      "The installed game data is dated ${dataDate}. Update Game Data in the app’s settings, then generate a new report.";
+
   static String m0(url) =>
       "Chaldea - A cross-platform utility for Fate/GO. Supporting game data review, servant/event/item planning, master mission planning, summon simulator and so on.\n\nFor details: \n${url}\n";
 
-  static String m22(count) => "Charge NP to ${count}";
+  static String m24(count) => "Charge NP to ${count}";
 
-  static String m23(version, curVer) => "Required app version: ≥ ${version} (Current: ${curVer})";
+  static String m25(version, curVer) => "Required app version: ≥ ${version} (Current: ${curVer})";
 
   static String m1(n) => "Max ${n} lottery";
 
   static String m2(n, total) => "Grail to crystal: ${n}/${total}";
 
-  static String m24(filename, hash, localHash) =>
+  static String m26(filename, hash, localHash) =>
       "File ${filename} not found or mismatched hash: ${hash} - ${localHash}";
 
-  static String m25(rarity) => "${rarity}☆ CE Pick Up";
+  static String m27(rarity) => "${rarity}☆ CE Pick Up";
 
-  static String m26(rarity) => "${rarity}☆ SVT Pick Up";
+  static String m28(rarity) => "${rarity}☆ SVT Pick Up";
 
-  static String m27(item) => "Possible related ${item} \"GUESSED\" based on time";
+  static String m29(item) => "Possible related ${item} \"GUESSED\" based on time";
 
   static String m3(error) => "Import failed. Error:\n${error}";
 
@@ -66,24 +72,24 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m5(site) => "Jump to ${site}";
 
-  static String m28(shown, total) => "${shown} shown (total ${total})";
+  static String m30(shown, total) => "${shown} shown (total ${total})";
 
-  static String m29(shown, ignore, total) => "${shown} shown, ${ignore} ignored (total ${total})";
+  static String m31(shown, ignore, total) => "${shown} shown, ${ignore} ignored (total ${total})";
 
   static String m6(first) =>
       "${Intl.select(first, {'true': 'Already the first one', 'false': 'Already the last one', 'other': 'No more'})}";
 
-  static String m30(layer) => "Layer ${layer}";
+  static String m32(layer) => "Layer ${layer}";
 
   static String m7(n) => "Section ${n}";
 
-  static String m31(region) => "Something went wrong or ${region} doesn\'t have this quest\'s data";
+  static String m33(region) => "Something went wrong or ${region} doesn\'t have this quest\'s data";
 
-  static String m32(runs) => "${runs} Runs";
+  static String m34(runs) => "${runs} Runs";
 
-  static String m33(index, total, enemy) => "Version ${index}/${total} (${enemy} enemies)";
+  static String m35(index, total, enemy) => "Version ${index}/${total} (${enemy} enemies)";
 
-  static String m34(unknown, dup, valid, total, selected) =>
+  static String m36(unknown, dup, valid, total, selected) =>
       "${unknown} unknown, ${dup} dup, ${valid}/${total} valid, ${selected} selected";
 
   static String m8(region) => "${region} Notice";
@@ -92,19 +98,19 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m10(n) => "Reset Plan ${n}(Shown)";
 
-  static String m35(battles, ap) => "Total ${battles} battles, ${ap} AP";
+  static String m37(battles, ap) => "Total ${battles} battles, ${ap} AP";
 
   static String m11(n) => "Profile ${n}";
 
-  static String m36(color, trait) =>
+  static String m38(color, trait) =>
       "This Noble Phantasm is displayed as ${color} card, but doesn\'t have [${trait}] trait.";
 
-  static String m37(trait) => "This is a Noble Phantasm, but doesn\'t have [${trait}] trait.";
+  static String m39(trait) => "This is a Noble Phantasm, but doesn\'t have [${trait}] trait.";
 
-  static String m38(count) =>
+  static String m40(count) =>
       "${count} NP5 ★5 servants, please descrease svt requirements as much as possible for sharing";
 
-  static String m39(remain) => "Uploading too frequently, please wait ${remain} seconds";
+  static String m41(remain) => "Uploading too frequently, please wait ${remain} seconds";
 
   static String m12(a, b) => "${a} ${b}";
 
@@ -123,6 +129,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "active_skill": MessageLookupByLibrary.simpleMessage("Active Skill"),
     "active_skill_short": MessageLookupByLibrary.simpleMessage("Active"),
     "ad": MessageLookupByLibrary.simpleMessage("Ad"),
+    "ad_type_app_open": MessageLookupByLibrary.simpleMessage("App Open"),
+    "ad_type_banner": MessageLookupByLibrary.simpleMessage("Banner"),
+    "ad_type_interstitial": MessageLookupByLibrary.simpleMessage("Interstitial"),
+    "ad_types": MessageLookupByLibrary.simpleMessage("Ad Types"),
     "add": MessageLookupByLibrary.simpleMessage("Add"),
     "add_condition": MessageLookupByLibrary.simpleMessage("Add Condition"),
     "add_feedback_details_warning": MessageLookupByLibrary.simpleMessage("Please add feedback details"),
@@ -210,6 +220,9 @@ class MessageLookup extends MessageLookupByLibrary {
       "This action cannot be undone. All data will be permanently deleted.",
     ),
     "auth_device_id": MessageLookupByLibrary.simpleMessage("Device ID"),
+    "auth_device_id_random_hint": MessageLookupByLibrary.simpleMessage(
+      "The current device ID is randomly generated and may not match the server record. It updates after granting privacy consent and restarting the app.",
+    ),
     "auth_email_field": MessageLookupByLibrary.simpleMessage("Email"),
     "auth_email_not_bound_hint": MessageLookupByLibrary.simpleMessage("Email not bound"),
     "auth_email_not_received_hint": MessageLookupByLibrary.simpleMessage(
@@ -284,6 +297,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "battle_damage_parameters": MessageLookupByLibrary.simpleMessage("Damage Parameters"),
     "battle_damage_rate": MessageLookupByLibrary.simpleMessage("Damage Rate"),
     "battle_death": MessageLookupByLibrary.simpleMessage("Defeated"),
+    "battle_defeated_fantasy_trees": MessageLookupByLibrary.simpleMessage("Defeated Trees of Emptiness"),
     "battle_edit_servant_option": MessageLookupByLibrary.simpleMessage("Edit Servant Option"),
     "battle_enemy_remaining": MessageLookupByLibrary.simpleMessage("Enemy Remaining"),
     "battle_extra_rate": MessageLookupByLibrary.simpleMessage("Extra Damage Rate"),
@@ -325,6 +339,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "bgm": MessageLookupByLibrary.simpleMessage("BGM"),
     "blacklist": MessageLookupByLibrary.simpleMessage("Blacklist"),
     "bond": MessageLookupByLibrary.simpleMessage("Bond"),
+    "bond_all_ascensions_eligible": MessageLookupByLibrary.simpleMessage("Applies to all ascensions."),
+    "bond_at_limit": MessageLookupByLibrary.simpleMessage("At Cap"),
+    "bond_below_limit": MessageLookupByLibrary.simpleMessage("Below Cap"),
     "bond_bonus": MessageLookupByLibrary.simpleMessage("Bond Bonus"),
     "bond_clear_excess_positions": MessageLookupByLibrary.simpleMessage(
       "All settings in positions beyond this limit will be cleared (servants, support, CEs, Grand, etc.).",
@@ -332,9 +349,32 @@ class MessageLookup extends MessageLookupByLibrary {
     "bond_craft": MessageLookupByLibrary.simpleMessage("Bond Craft"),
     "bond_eff": MessageLookupByLibrary.simpleMessage("Bond Eff"),
     "bond_equip_change_skill": MessageLookupByLibrary.simpleMessage("Change Bond CE effect"),
+    "bond_excluded_unreleased_costumes": MessageLookupByLibrary.simpleMessage(
+      "Unreleased costumes excluded from search",
+    ),
+    "bond_fixed_grands_over_limit": MessageLookupByLibrary.simpleMessage(
+      "The team exceeds the limit for fixed owned Grand Servants. Increase the limit or change the team.",
+    ),
+    "bond_lanterns": MessageLookupByLibrary.simpleMessage("Lanterns"),
     "bond_limit": MessageLookupByLibrary.simpleMessage("Bond Limit"),
+    "bond_max_grand_servants": MessageLookupByLibrary.simpleMessage("Max Grand Servants (excluding support)"),
     "bond_max_servants": MessageLookupByLibrary.simpleMessage("Max servants"),
+    "bond_not_full_only": MessageLookupByLibrary.simpleMessage("Bond not maxed only"),
+    "bond_release_quest_closed_hint": MessageLookupByLibrary.simpleMessage(
+      "Only servant release time follows this date; CE availability and costume traits use JP data.",
+    ),
     "bond_search_fixed_ascensions": MessageLookupByLibrary.simpleMessage("Search fixed servant ascensions"),
+    "bond_solver_active_user_changed": MessageLookupByLibrary.simpleMessage(
+      "The active user changed. Reopen this page before solving.",
+    ),
+    "bond_solver_maximum_not_proven": MessageLookupByLibrary.simpleMessage("Maximum not proven"),
+    "bond_solver_maximum_proven": MessageLookupByLibrary.simpleMessage("Maximum proven"),
+    "bond_solver_no_feasible_team": MessageLookupByLibrary.simpleMessage("No feasible team"),
+    "bond_solver_results_help": MessageLookupByLibrary.simpleMessage(
+      "By default, up to 100 candidate teams are retained. Other feasible or equal-score teams may be omitted. The proof covers only the highest score under the current settings — lower-score teams are not globally ranked.\n\nTap a Bond value to view its bonus breakdown. A red underline indicates an Ascension restriction for that Servant in this team.",
+    ),
+    "bond_solver_results_outdated": MessageLookupByLibrary.simpleMessage("Search results are outdated. Solve again."),
+    "bond_solver_solve_max_bond": MessageLookupByLibrary.simpleMessage("Solve max bond"),
     "bootstrap_page_title": MessageLookupByLibrary.simpleMessage("Bootstrap Page"),
     "branch_quest": MessageLookupByLibrary.simpleMessage("Branch Quest"),
     "bronze": MessageLookupByLibrary.simpleMessage("Bronze"),
@@ -344,6 +384,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "calc_weight": MessageLookupByLibrary.simpleMessage("Weight"),
     "calculate": MessageLookupByLibrary.simpleMessage("Calculate"),
     "cancel": MessageLookupByLibrary.simpleMessage("Cancel"),
+    "cancelled": MessageLookupByLibrary.simpleMessage("Cancelled"),
     "card_asset_chara_figure": MessageLookupByLibrary.simpleMessage("Figure"),
     "card_asset_command": MessageLookupByLibrary.simpleMessage("Command Card"),
     "card_asset_face": MessageLookupByLibrary.simpleMessage("Thumbnail"),
@@ -377,9 +418,17 @@ class MessageLookup extends MessageLookupByLibrary {
     "chaldea_report_5star_stat_dis_ent": MessageLookupByLibrary.simpleMessage("- For entertainment purpose only"),
     "chaldea_report_5star_svts_count": m16,
     "chaldea_report_account_created": MessageLookupByLibrary.simpleMessage("Master for"),
+    "chaldea_report_blocked_old_data": MessageLookupByLibrary.simpleMessage(
+      "Delete Old Data is enabled, or the loaded game data has already been trimmed. Turn it off in the app’s Game Data settings, reload the full data, then capture a new game response.",
+    ),
+    "chaldea_report_blocked_unreleased_data": MessageLookupByLibrary.simpleMessage(
+      "The current filter for unreleased Servants affects report statistics. Set its server to JP in Game Data settings, reload the full data, then capture a new game response.",
+    ),
     "chaldea_report_compendium": MessageLookupByLibrary.simpleMessage("Servant Collections"),
+    "chaldea_report_copy_web_link": MessageLookupByLibrary.simpleMessage("Copy Web Link"),
     "chaldea_report_cur_year": m17,
     "chaldea_report_favorite": MessageLookupByLibrary.simpleMessage("Favorite"),
+    "chaldea_report_grand_graph": MessageLookupByLibrary.simpleMessage("Grand Graph"),
     "chaldea_report_likely": MessageLookupByLibrary.simpleMessage("Conclusion"),
     "chaldea_report_luck_grand_lucky": MessageLookupByLibrary.simpleMessage("Grand Gacha God"),
     "chaldea_report_luck_grand_lucky_desc": MessageLookupByLibrary.simpleMessage("You\'re the chosen one!"),
@@ -409,6 +458,23 @@ class MessageLookup extends MessageLookupByLibrary {
     "chaldea_report_total_days": MessageLookupByLibrary.simpleMessage(" Days"),
     "chaldea_report_total_login": MessageLookupByLibrary.simpleMessage("Total Login"),
     "chaldea_report_total_svts": MessageLookupByLibrary.simpleMessage("Servants"),
+    "chaldea_report_warning_app_version": m22,
+    "chaldea_report_warning_gacha": MessageLookupByLibrary.simpleMessage(
+      "Banner data could not be downloaded. Summon statistics and banner rankings may be incomplete.",
+    ),
+    "chaldea_report_warning_game_data": m23,
+    "chaldea_report_warning_shop": MessageLookupByLibrary.simpleMessage(
+      "Shop data could not be downloaded. Unregistered Spirit Origin usage may be inaccurate.",
+    ),
+    "chaldea_report_warning_unknown_gacha": MessageLookupByLibrary.simpleMessage(
+      "Banner details are missing for some summons. Those pulls still count toward total pulls and the all-time ranking. Banners with unverified dates are omitted from the yearly ranking.",
+    ),
+    "chaldea_report_web_link_notice": MessageLookupByLibrary.simpleMessage(
+      "Anyone with the link can view this report.",
+    ),
+    "chaldea_report_web_link_too_long": MessageLookupByLibrary.simpleMessage(
+      "This report link is too long. Share the report as an image instead.",
+    ),
     "chaldea_report_window_size_warn": MessageLookupByLibrary.simpleMessage("Please adjust window size"),
     "chaldea_server": MessageLookupByLibrary.simpleMessage("Chaldea Server"),
     "chaldea_server_cn": MessageLookupByLibrary.simpleMessage("China"),
@@ -416,7 +482,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "chaldea_share_msg": m0,
     "change_log": MessageLookupByLibrary.simpleMessage("Change Log"),
     "characters_in_card": MessageLookupByLibrary.simpleMessage("Characters"),
-    "charge_np_to": m22,
+    "charge_np_to": m24,
     "check_file_hash": MessageLookupByLibrary.simpleMessage("Verify file integrity"),
     "check_update": MessageLookupByLibrary.simpleMessage("Check update"),
     "class_advantage": MessageLookupByLibrary.simpleMessage("Class Advantage"),
@@ -429,6 +495,11 @@ class MessageLookup extends MessageLookupByLibrary {
     "clear_cache_finish": MessageLookupByLibrary.simpleMessage("Cache cleared"),
     "clear_cache_hint": MessageLookupByLibrary.simpleMessage("Including illustrations, voices"),
     "clear_data": MessageLookupByLibrary.simpleMessage("Clear Data"),
+    "coin_chart_coin_per_servant": MessageLookupByLibrary.simpleMessage("Coins"),
+    "coin_chart_new": MessageLookupByLibrary.simpleMessage("After 9th Anni"),
+    "coin_chart_old": MessageLookupByLibrary.simpleMessage("Before 9th Anni"),
+    "coin_chart_svt_obtain_count": MessageLookupByLibrary.simpleMessage("Copies"),
+    "coin_chart_title": MessageLookupByLibrary.simpleMessage("Obtainable Coin Chart"),
     "coin_summon_num": MessageLookupByLibrary.simpleMessage("Summon Coins"),
     "collapse": MessageLookupByLibrary.simpleMessage("Collapse"),
     "command_assist": MessageLookupByLibrary.simpleMessage("Command Assist"),
@@ -436,8 +507,20 @@ class MessageLookup extends MessageLookupByLibrary {
     "command_code_short": MessageLookupByLibrary.simpleMessage("CC"),
     "command_spell": MessageLookupByLibrary.simpleMessage("Command Spell"),
     "common_release_group_hint": MessageLookupByLibrary.simpleMessage("Only need to meet one *Group* of conditions"),
+    "completed": MessageLookupByLibrary.simpleMessage("Completed"),
     "condition": MessageLookupByLibrary.simpleMessage("Condition"),
     "confirm": MessageLookupByLibrary.simpleMessage("Confirm"),
+    "consent_agree": MessageLookupByLibrary.simpleMessage("Agree"),
+    "consent_body_optional": MessageLookupByLibrary.simpleMessage(
+      "To provide optional features such as crash diagnostics, product analytics and advertising, we need your consent to process certain device information. If you disagree, these optional features stay off while everything else (including data updates and cloud backup) keeps working. You can withdraw consent, disable personalized ads, or delete your account anytime in Settings → Privacy & Data.",
+    ),
+    "consent_disagree": MessageLookupByLibrary.simpleMessage("Disagree"),
+    "consent_title": MessageLookupByLibrary.simpleMessage("Privacy Policy"),
+    "consent_update_body": MessageLookupByLibrary.simpleMessage(
+      "We have updated the Chaldea Privacy Policy. Please review and confirm the updated policy before continuing.",
+    ),
+    "consent_update_title": MessageLookupByLibrary.simpleMessage("Privacy Policy Updated"),
+    "consent_view_policy": MessageLookupByLibrary.simpleMessage("View Privacy Policy"),
     "consumed": MessageLookupByLibrary.simpleMessage("Consumed"),
     "contact_information_not_filled": MessageLookupByLibrary.simpleMessage("Contact information is not filled in"),
     "copied": MessageLookupByLibrary.simpleMessage("Copied"),
@@ -449,6 +532,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "counts": MessageLookupByLibrary.simpleMessage("Counts"),
     "craft_essence": MessageLookupByLibrary.simpleMessage("Craft Essence"),
     "craft_essence_short": MessageLookupByLibrary.simpleMessage("CE"),
+    "crash_report": MessageLookupByLibrary.simpleMessage("Crash Diagnostics"),
+    "crash_report_desc": MessageLookupByLibrary.simpleMessage("Report crash logs and device info to help fix issues."),
     "create_account_textfield_helper": MessageLookupByLibrary.simpleMessage(
       "You can add more accounts later in Settings",
     ),
@@ -506,6 +591,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "defense_np_rate": MessageLookupByLibrary.simpleMessage("Defense NP Rate"),
     "delete": MessageLookupByLibrary.simpleMessage("Delete"),
+    "delete_account_login_required": MessageLookupByLibrary.simpleMessage("Sign in to delete your account"),
     "delete_reason": MessageLookupByLibrary.simpleMessage("Reason for Deletion"),
     "delete_unreleased_card": MessageLookupByLibrary.simpleMessage("Delete Unreleased Cards"),
     "demands": MessageLookupByLibrary.simpleMessage("Demands"),
@@ -545,6 +631,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "duplicated_servant": MessageLookupByLibrary.simpleMessage("Duplicated Servant"),
     "duplicated_servant_duplicated": MessageLookupByLibrary.simpleMessage("Duplicated"),
     "duplicated_servant_primary": MessageLookupByLibrary.simpleMessage("Primary"),
+    "duplicated_servant_primary_plan_hint": MessageLookupByLibrary.simpleMessage("Uses the primary copy\'s plan."),
     "edge_swipe_pop_gesture": MessageLookupByLibrary.simpleMessage("Force Enable Edge-swipe pop gesture"),
     "edit": MessageLookupByLibrary.simpleMessage("Edit"),
     "effect_scope": MessageLookupByLibrary.simpleMessage("Effect Scope"),
@@ -582,7 +669,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "error": MessageLookupByLibrary.simpleMessage("Error"),
     "error_no_data_found": MessageLookupByLibrary.simpleMessage("No data found"),
     "error_no_internet": MessageLookupByLibrary.simpleMessage("No internet"),
-    "error_required_app_version": m23,
+    "error_required_app_version": m25,
     "error_widget_hint": MessageLookupByLibrary.simpleMessage("Error! Click to go back >_<"),
     "event": MessageLookupByLibrary.simpleMessage("Event"),
     "event_ap_cost_half": MessageLookupByLibrary.simpleMessage("AP Cost 1/2"),
@@ -656,7 +743,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "ffo_same_svt": MessageLookupByLibrary.simpleMessage("Same Servant"),
     "fgo_domus_aurea": MessageLookupByLibrary.simpleMessage("Domus Aurea"),
     "field_ai": MessageLookupByLibrary.simpleMessage("Field AI"),
-    "file_not_found_or_mismatched_hash": m24,
+    "file_not_found_or_mismatched_hash": m26,
     "filename": MessageLookupByLibrary.simpleMessage("filename"),
     "filter": MessageLookupByLibrary.simpleMessage("Filter"),
     "filter_atk_hp_type": MessageLookupByLibrary.simpleMessage("Type"),
@@ -690,12 +777,12 @@ class MessageLookup extends MessageLookupByLibrary {
     "gacha_draw_rate": MessageLookupByLibrary.simpleMessage("Prob."),
     "gacha_image_overridden_hint": MessageLookupByLibrary.simpleMessage("Banner image may be overridden by"),
     "gacha_prob_calc": MessageLookupByLibrary.simpleMessage("Gacha Prob Calc"),
-    "gacha_prob_ce_pickup": m25,
+    "gacha_prob_ce_pickup": m27,
     "gacha_prob_custom_rate": MessageLookupByLibrary.simpleMessage("Custom Rate"),
     "gacha_prob_precision_hint": MessageLookupByLibrary.simpleMessage(
       "If the value is too large or too small, the calculation result is inaccurate due to the double precision problem.",
     ),
-    "gacha_prob_svt_pickup": m26,
+    "gacha_prob_svt_pickup": m28,
     "gacha_svt_count_hint": MessageLookupByLibrary.simpleMessage(
       "Both excluded event SR and FP SR.\nOwned: Sum of NP level of servants in Inventory & Second Archive, don\'t include burned.\nObtain: all historical Gachas and \'PART\' of 5/4-Star Servant Present.\nSee link ↓ for details.",
     ),
@@ -731,7 +818,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "growth_curve": MessageLookupByLibrary.simpleMessage("Growth Curve"),
     "guda_female": MessageLookupByLibrary.simpleMessage("Gudako"),
     "guda_male": MessageLookupByLibrary.simpleMessage("Gudao"),
-    "guessed_on_time_hint": m27,
+    "guessed_on_time_hint": m29,
     "help": MessageLookupByLibrary.simpleMessage("Help"),
     "hide": MessageLookupByLibrary.simpleMessage("Hide"),
     "hide_svt_plan_details": MessageLookupByLibrary.simpleMessage("Hide Plan Detail"),
@@ -813,6 +900,11 @@ class MessageLookup extends MessageLookupByLibrary {
       "Please, extract zip to non-system path then start the app. \"C:\\\", \"C:\\Program Files\" are not allowed.",
     ),
     "ios_app_path": MessageLookupByLibrary.simpleMessage("\"Files\" app/On My iPhone/Chaldea"),
+    "ios_att_authorized": MessageLookupByLibrary.simpleMessage("Authorized"),
+    "ios_att_denied": MessageLookupByLibrary.simpleMessage("Denied — non-personalized ads only"),
+    "ios_att_not_requested": MessageLookupByLibrary.simpleMessage("Not yet requested"),
+    "ios_att_request": MessageLookupByLibrary.simpleMessage("Allow"),
+    "ios_att_title": MessageLookupByLibrary.simpleMessage("Ad Tracking (iOS)"),
     "item": MessageLookupByLibrary.simpleMessage("Item"),
     "item_already_exist_hint": m4,
     "item_apple": MessageLookupByLibrary.simpleMessage("Apple"),
@@ -860,8 +952,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "limited_event": MessageLookupByLibrary.simpleMessage("Limited Event"),
     "limited_time": MessageLookupByLibrary.simpleMessage("Limited Time"),
     "link": MessageLookupByLibrary.simpleMessage("link"),
-    "list_count_shown_all": m28,
-    "list_count_shown_hidden_all": m29,
+    "list_count_shown_all": m30,
+    "list_count_shown_hidden_all": m31,
     "list_end_hint": m6,
     "load_ffo_data": MessageLookupByLibrary.simpleMessage("Load FFO Data"),
     "local_team_save_no_replay_warning": MessageLookupByLibrary.simpleMessage(
@@ -906,7 +998,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "main_story": MessageLookupByLibrary.simpleMessage("Main Record"),
     "main_story_chapter": MessageLookupByLibrary.simpleMessage("Chapter"),
     "map_gimmicks": MessageLookupByLibrary.simpleMessage("Gimmicks"),
-    "map_layer_n": m30,
+    "map_layer_n": m32,
     "map_show_fq_spots_only": MessageLookupByLibrary.simpleMessage("FQ spots only"),
     "map_show_header_image": MessageLookupByLibrary.simpleMessage("Show Header Image"),
     "map_show_roads": MessageLookupByLibrary.simpleMessage("Show Roads"),
@@ -981,9 +1073,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "only_usuable_for_aoe_np": MessageLookupByLibrary.simpleMessage("Only used for AoE NP"),
     "open": MessageLookupByLibrary.simpleMessage("Open"),
     "open_condition": MessageLookupByLibrary.simpleMessage("Condition"),
-    "open_in_browser": MessageLookupByLibrary.simpleMessage("Open In Browser"),
+    "open_in_browser": MessageLookupByLibrary.simpleMessage("Open in browser"),
     "open_in_file_manager": MessageLookupByLibrary.simpleMessage("Please open with file manager"),
     "open_settings": MessageLookupByLibrary.simpleMessage("Open Settings"),
+    "opening_movie": MessageLookupByLibrary.simpleMessage("Opening Movie"),
     "opening_time": MessageLookupByLibrary.simpleMessage("Opening Time"),
     "optional_event_passive": MessageLookupByLibrary.simpleMessage("Optional Event Passive"),
     "options": MessageLookupByLibrary.simpleMessage("Options"),
@@ -997,6 +1090,8 @@ class MessageLookup extends MessageLookupByLibrary {
       "Choose one Quest Enemy, open popup menu, then copy it to clipboard.",
     ),
     "permanent": MessageLookupByLibrary.simpleMessage("Permanent"),
+    "personalized_ads": MessageLookupByLibrary.simpleMessage("Personalized Ads"),
+    "personalized_ads_desc": MessageLookupByLibrary.simpleMessage("Off: non-personalized ads only."),
     "pin_to_top": MessageLookupByLibrary.simpleMessage("Pin to Top"),
     "plan": MessageLookupByLibrary.simpleMessage("Plan"),
     "plan_list_only_unlock_append": MessageLookupByLibrary.simpleMessage("Only Unlocked Appends"),
@@ -1021,8 +1116,57 @@ class MessageLookup extends MessageLookupByLibrary {
     "priority_tagging_hint": MessageLookupByLibrary.simpleMessage(
       "Tags should not be too long, otherwise it cannot be shown completely",
     ),
+    "privacy_agree_desc": MessageLookupByLibrary.simpleMessage(
+      "Agree to the privacy policy to enable optional features",
+    ),
+    "privacy_and_feedback": MessageLookupByLibrary.simpleMessage("Privacy & Feedback"),
+    "privacy_center": MessageLookupByLibrary.simpleMessage("Privacy & Data"),
+    "privacy_contact": MessageLookupByLibrary.simpleMessage("Contact Us"),
+    "privacy_contact_desc": MessageLookupByLibrary.simpleMessage(
+      "We respond to privacy questions and complaints within 15 working days.",
+    ),
+    "privacy_data_switches": MessageLookupByLibrary.simpleMessage("Data & Privacy"),
+    "privacy_open_settings_failed": MessageLookupByLibrary.simpleMessage(
+      "Could not open settings. Please find Chaldea manually.",
+    ),
+    "privacy_permission_ad_identifiers": MessageLookupByLibrary.simpleMessage("Advertising Identifiers & Tracking"),
+    "privacy_permission_ad_identifiers_desc": MessageLookupByLibrary.simpleMessage(
+      "Advertising capability; iOS tracking requires system authorization.",
+    ),
+    "privacy_permission_files": MessageLookupByLibrary.simpleMessage("Files & Storage"),
+    "privacy_permission_files_desc": MessageLookupByLibrary.simpleMessage(
+      "Import, export and image saving on older Android versions.",
+    ),
+    "privacy_permission_network": MessageLookupByLibrary.simpleMessage("Internet & Network State"),
+    "privacy_permission_network_desc": MessageLookupByLibrary.simpleMessage("Access data, images and online services."),
+    "privacy_permission_notifications": MessageLookupByLibrary.simpleMessage("Notifications & Reminders"),
+    "privacy_permission_notifications_desc": MessageLookupByLibrary.simpleMessage(
+      "Reminders are unavailable; related declarations remain.",
+    ),
+    "privacy_permission_other": MessageLookupByLibrary.simpleMessage("Other Declarations"),
+    "privacy_permission_other_desc": MessageLookupByLibrary.simpleMessage(
+      "A declaration does not imply authorization or use.",
+    ),
+    "privacy_permission_phone": MessageLookupByLibrary.simpleMessage("Phone State"),
+    "privacy_permission_phone_desc": MessageLookupByLibrary.simpleMessage(
+      "Ad-related declaration; not required for basic features.",
+    ),
+    "privacy_permissions": MessageLookupByLibrary.simpleMessage("Permission Usage"),
+    "privacy_permissions_and_services": MessageLookupByLibrary.simpleMessage("Permissions & Third-Party Services"),
+    "privacy_permissions_intro": MessageLookupByLibrary.simpleMessage(
+      "Refer to system settings for authorization status.",
+    ),
+    "privacy_permissions_unverified": MessageLookupByLibrary.simpleMessage(
+      "No complete permission audit data is available for this version.",
+    ),
+    "privacy_policy": MessageLookupByLibrary.simpleMessage("Privacy Policy"),
+    "privacy_policy_version": MessageLookupByLibrary.simpleMessage("Agreed version"),
+    "privacy_sdk_list": MessageLookupByLibrary.simpleMessage("Third-Party SDKs"),
+    "privacy_your_rights": MessageLookupByLibrary.simpleMessage("Your Rights"),
     "probability": MessageLookupByLibrary.simpleMessage("probability"),
     "probability_expectation": MessageLookupByLibrary.simpleMessage("Expectation"),
+    "product_analytics": MessageLookupByLibrary.simpleMessage("Product Analytics"),
+    "product_analytics_desc": MessageLookupByLibrary.simpleMessage("Anonymous usage statistics to improve features."),
     "progress": MessageLookupByLibrary.simpleMessage("Progress"),
     "project_homepage": MessageLookupByLibrary.simpleMessage("Project Homepage"),
     "quest": MessageLookupByLibrary.simpleMessage("Quest"),
@@ -1044,7 +1188,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "quest_fields": MessageLookupByLibrary.simpleMessage("Fields"),
     "quest_fixed_drop": MessageLookupByLibrary.simpleMessage("Drops"),
     "quest_fixed_drop_short": MessageLookupByLibrary.simpleMessage("Drops"),
-    "quest_not_found_error": m31,
+    "quest_not_found_error": m33,
+    "quest_phase": MessageLookupByLibrary.simpleMessage("Phase"),
     "quest_prefer_region": MessageLookupByLibrary.simpleMessage("Preferred Region"),
     "quest_prefer_region_hint": MessageLookupByLibrary.simpleMessage(
       "If the related event of the quest has not started at chosen region, it will fallback to JP",
@@ -1055,10 +1200,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "quest_restriction": MessageLookupByLibrary.simpleMessage("Restrictions"),
     "quest_reward": MessageLookupByLibrary.simpleMessage("Quest Rewards"),
     "quest_reward_short": MessageLookupByLibrary.simpleMessage("Rewards"),
-    "quest_runs": m32,
+    "quest_runs": m34,
     "quest_timeline_sort_campaign_open": MessageLookupByLibrary.simpleMessage("AP Cost Event Time"),
     "quest_timeline_sort_quest_open": MessageLookupByLibrary.simpleMessage("Quest Open Time"),
-    "quest_version": m33,
+    "quest_version": m35,
     "quest_wave": MessageLookupByLibrary.simpleMessage("Wave"),
     "quit": MessageLookupByLibrary.simpleMessage("Quit"),
     "raid_quest": MessageLookupByLibrary.simpleMessage("Raid Quest"),
@@ -1075,7 +1220,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "raw_gacha_data": MessageLookupByLibrary.simpleMessage("Raw Gachas"),
     "raw_gacha_group": MessageLookupByLibrary.simpleMessage("Raw Gacha Group"),
     "read_device_info": MessageLookupByLibrary.simpleMessage("Read this Device\'s info"),
-    "recognizer_result_count": m34,
+    "recognizer_result_count": m36,
     "recorder_screenshot_current_view": MessageLookupByLibrary.simpleMessage("Current View"),
     "recorder_screenshot_full_view": MessageLookupByLibrary.simpleMessage("Full View"),
     "redownload": MessageLookupByLibrary.simpleMessage("Redownload"),
@@ -1092,6 +1237,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "remove_from_blacklist": MessageLookupByLibrary.simpleMessage("Remove from blacklist"),
     "remove_mission": MessageLookupByLibrary.simpleMessage("Remove Mission"),
     "rename": MessageLookupByLibrary.simpleMessage("Rename"),
+    "report_inappropriate_ad": MessageLookupByLibrary.simpleMessage("Report inappropriate ad"),
     "rerun_event": MessageLookupByLibrary.simpleMessage("Rerun"),
     "reset": MessageLookupByLibrary.simpleMessage("Reset"),
     "reset_custom_ascension_icon": MessageLookupByLibrary.simpleMessage("Reset custom ascension icons"),
@@ -1187,7 +1333,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "skip_current_turn": MessageLookupByLibrary.simpleMessage("Skip Current Turn"),
     "solution_battle_count": MessageLookupByLibrary.simpleMessage("Battle Count"),
     "solution_target_count": MessageLookupByLibrary.simpleMessage("Target Count"),
-    "solution_total_battles_ap": m35,
+    "solution_total_battles_ap": m37,
     "sort_order": MessageLookupByLibrary.simpleMessage("Sort"),
     "sound_effect": MessageLookupByLibrary.simpleMessage("Sound Effect"),
     "special_reward_hide": MessageLookupByLibrary.simpleMessage("Hide Special Rewards"),
@@ -1198,7 +1344,6 @@ class MessageLookup extends MessageLookupByLibrary {
     "sq_buy_pack_unit": MessageLookupByLibrary.simpleMessage("Pack(s)"),
     "sq_fragment_convert": MessageLookupByLibrary.simpleMessage("21 Fragments = 3 Quartzes"),
     "sq_short": MessageLookupByLibrary.simpleMessage("SQ"),
-    "stage_opening_movie": MessageLookupByLibrary.simpleMessage("Opening Movie"),
     "start": MessageLookupByLibrary.simpleMessage("Start"),
     "statistics_title": MessageLookupByLibrary.simpleMessage("Statistics"),
     "story_ce": MessageLookupByLibrary.simpleMessage("Story CE"),
@@ -1264,8 +1409,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "td_base_hits_hint": MessageLookupByLibrary.simpleMessage(
       "For the same NP id, different owners may have different card type and hit distributions.",
     ),
-    "td_cardcolor_hint": m36,
-    "td_cardnp_hint": m37,
+    "td_cardcolor_hint": m38,
+    "td_cardnp_hint": m39,
     "td_rankup": MessageLookupByLibrary.simpleMessage("NP Upgrade"),
     "td_solver_simple_mode": MessageLookupByLibrary.simpleMessage("Simple Mode"),
     "td_solver_simple_mode_desc": MessageLookupByLibrary.simpleMessage("Only calculates final ascension"),
@@ -1301,7 +1446,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "time_start": MessageLookupByLibrary.simpleMessage("Start"),
     "tips": MessageLookupByLibrary.simpleMessage("Tips"),
     "toggle_dark_mode": MessageLookupByLibrary.simpleMessage("Toggle Dark Mode"),
-    "too_many_td5_svts_warning": m38,
+    "too_many_td5_svts_warning": m40,
     "tooltip_refresh_sliders": MessageLookupByLibrary.simpleMessage("Refresh slides"),
     "total": MessageLookupByLibrary.simpleMessage("Total"),
     "total_ap": MessageLookupByLibrary.simpleMessage("Total AP"),
@@ -1342,7 +1487,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload_and_close_app_alert": MessageLookupByLibrary.simpleMessage("Upload data before closing the app?"),
     "upload_before_close_app": MessageLookupByLibrary.simpleMessage("Upload before closing"),
     "upload_not_eligible_hint": MessageLookupByLibrary.simpleMessage("Current team is not eligible for upload:"),
-    "upload_paused": m39,
+    "upload_paused": m41,
     "upload_team_confirmation": MessageLookupByLibrary.simpleMessage(
       "Upload current team?\n\nAttention: to service more players.\n- don\'t upload team which contains unreleased servants!\n- Please try to keep your team configuration as low as possible (unnecessary class score, grailed lv, append skill, NP Lv, unused backup servant).\n- Uploaded data may be deleted due to future updates, data incompatibility etc.",
     ),
@@ -1398,6 +1543,13 @@ class MessageLookup extends MessageLookupByLibrary {
     "warning": MessageLookupByLibrary.simpleMessage("Warning"),
     "web_domain_choice_hint": MessageLookupByLibrary.simpleMessage(
       "CN endpoint for China mainland\nWeb app is only recommended for PC users, Mobile website is laggy and may refresh unexpectedly.",
+    ),
+    "withdraw_consent": MessageLookupByLibrary.simpleMessage("Withdraw Consent"),
+    "withdraw_consent_confirm": MessageLookupByLibrary.simpleMessage(
+      "After withdrawing, Chaldea will stop processing data for non-essential features (advertising, crash diagnostics, product analytics). Everything else, including data updates and cloud backup, is unaffected. You can agree again anytime.",
+    ),
+    "withdraw_consent_desc": MessageLookupByLibrary.simpleMessage(
+      "Ads, crash diagnostics and product analytics stop; everything else keeps working.",
     ),
     "words_separate": m12,
     "xapk_cancel_and_pick": MessageLookupByLibrary.simpleMessage("Cancel download and pick"),

@@ -207,11 +207,11 @@ class Quest with RouteInfo {
     if (names.maybeOf(null) == null && name.startsWith('強化クエスト')) {
       final match = RegExp(r'^強化クエスト (.*?)(\s+\d+)?$').firstMatch(name);
       if (match != null) {
-        final name2 = <String?>[
+        final name2 = <String>[
           Transl.questNames('強化クエスト').l,
           Transl.svtNames(match.group(1)!).l,
-          match.group(2)?.trim(),
-        ].whereType<String>().join(' ');
+          ?match.group(2)?.trim(),
+        ].join(' ');
         return Transl.questNames(name2);
       }
     }
@@ -277,7 +277,9 @@ class Quest with RouteInfo {
 
   bool get is90PlusFree =>
       (isAnyFree || isRepeatRaid) &&
-      ((recommendLv.startsWith('90') && recommendLv != '90') || recommendLv.startsWith('100'));
+      ((recommendLv.startsWith('90') && recommendLv != '90') || recommendLevel.level > 90);
+
+  Color? highlightColor(BuildContext context) => recommendLevel.highlightColor(context);
 
   bool isUseUserEventDeck() => flags.contains(QuestFlag.userEventDeck) || flags.contains(QuestFlag.eventDeckNoSupport);
 
@@ -1820,6 +1822,7 @@ class QuestPhaseAiNpc {
 @JsonSerializable()
 class QuestPhaseExtraDetail with DataScriptBase {
   List<int>? questSelect;
+  int? get phaseRouteSelect => getScript('phaseRouteSelect');
   QuestPhaseAiNpc? aiNpc;
   List<QuestPhaseAiNpc>? aiMultiNpc;
   OverwriteEquipSkills? overwriteEquipSkills;
@@ -1842,8 +1845,13 @@ class QuestPhaseExtraDetail with DataScriptBase {
   int? get masterSkillDelay => getScript('masterSkillDelay');
   String? get masterSkillDelayInfo => getScript('masterSkillDelayInfo');
   int? get isUseGrandBoard => getScript('isUseGrandBoard');
+  List<int>? get isUseGrandBoardInitPos => toList('isUseGrandBoardInitPos');
+  int? get ignoreSyncEquipGrand => getScript('ignoreSyncEquipGrand');
   int? get isInfinityCost => getScript('isInfinityCost');
   String? get battleFinishMovie => getScript("battleFinishMovie");
+  String? get movieFolder => getScript('movieFolder');
+  String? get maleMovieFolder => getScript('maleMovieFolder');
+  String? get femaleMovieFolder => getScript('femaleMovieFolder');
   int? get eventDeckIndex => getScript("eventDeckIndex"); // Support Init Deck Index
 
   QuestPhaseExtraDetail({
@@ -2156,6 +2164,27 @@ class QuestLevel implements Comparable<QuestLevel> {
         return a.compareTo(b);
       }
     }
+  }
+
+  Color? highlightColor(BuildContext context) {
+    if (this < k90p || this == unknown) return null;
+
+    final double hue, saturation;
+    if (this < const QuestLevel(100, '★', 3)) {
+      // 90+ ~ 100**: blue
+      hue = 210;
+      saturation = 0.65;
+    } else if (this >= const QuestLevel(120, '★', 3)) {
+      // 120***: pink
+      hue = 310;
+      saturation = 0.95;
+    } else {
+      // 100*** ~ 110***: amber
+      hue = 45;
+      saturation = 0.85;
+    }
+    final lightness = Theme.of(context).brightness == Brightness.dark ? 0.68 : 0.40;
+    return HSLColor.fromAHSL(1, hue, saturation, lightness).toColor();
   }
 
   @override

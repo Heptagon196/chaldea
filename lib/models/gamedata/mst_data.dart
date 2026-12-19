@@ -122,13 +122,7 @@ class FateTopLogin {
   static FateTopLogin fromBase64(String encoded) {
     encoded = tryBase64Decode(encoded);
     final json = Map<String, dynamic>.from(jsonDecode(encoded));
-    Region? region;
-    try {
-      region = guessRegion(json);
-    } catch (e) {
-      print(e);
-    }
-    return FateTopLogin.fromJson(json)..region = region;
+    return FateTopLogin.fromJson(json)..region = guessRegion(json);
   }
 
   // may be deflate, gzip
@@ -159,20 +153,46 @@ class FateTopLogin {
     return fromBase64(contents);
   }
 
+  static List _cacheEntries(Map? data, String tableName) {
+    final Map cache = (data?['cache'] as Map?) ?? const {};
+    final replaced = (cache['replaced'] as Map?)?[tableName];
+    final updated = (cache['updated'] as Map?)?[tableName];
+    if (replaced is List && updated is List) return [...replaced, ...updated];
+    if (replaced is List) return replaced;
+    if (updated is List) return updated;
+    return const [];
+  }
+
   static Region? guessRegion(Map? data) {
-    if (data == null) return null;
-    if ((data['cache']?['replaced'] as Map?)?.containsKey('globalUser') == true) {
-      return Region.na;
+    try {
+      final Map replaced = (data?['cache']?['replaced'] as Map?) ?? const {};
+      if (replaced.containsKey('globalUser')) return Region.na;
+
+      final List userGames = (replaced['userGame'] as List?) ?? const [];
+      if (userGames.isEmpty) return null;
+      final Map? userGame = userGames[0] as Map?;
+      if (userGame == null) return null;
+
+      final mstTotalLogins = _cacheEntries(data, 'mstTotalLogin');
+      if (!userGame.containsKey('appuid')) {
+        for (final entry in mstTotalLogins) {
+          if (entry is Map && entry['script']?.toString().contains('netmarble.com') == true) return Region.kr;
+        }
+        return Region.jp;
+      }
+
+      for (final entry in mstTotalLogins) {
+        if (entry is! Map) continue;
+        final text = entry['script']?.toString() ?? '';
+        if (text.contains('fate-go.com.tw')) return Region.tw;
+        if (text.contains('biligame.net')) return Region.cn;
+      }
+      return null;
+    } catch (e, s) {
+      if (kDebugMode) rethrow;
+      logger.t('guessRegion failed', e, s);
+      return null;
     }
-    final Map? userGame = data['cache']?['replaced']?['userGame']?[0];
-    final String? friendCode = userGame?['friendCode']?.toString();
-    if (userGame == null) return null;
-    if (userGame['rkchannel']?.toString() == '1000') {
-      return Region.tw;
-    } else if (friendCode != null && friendCode.length >= 12) {
-      return Region.cn;
-    }
-    return Region.jp;
   }
 }
 
@@ -220,6 +240,35 @@ class MasterDataManager extends MasterDataManagerBase {
   Iterable<UserServantEntity> get userSvtAndStorage => userSvt.followedBy(userSvtStorage);
   UserServantEntity? getUserSvt(int userSvtId) => userSvt[userSvtId] ?? userSvtStorage[userSvtId];
 
+  /// svtIds owning at least one max limit-break copy. Withdrawn copies are
+  /// excluded: they are not valid combine material, so they must not count as
+  /// an existing max-limit instance when protecting copies from being consumed.
+  Set<int> get ownedMaxLimitSvtIds => {
+    for (final card in userSvtAndStorage)
+      if (card.limitCount == 4 && !card.isWithdraw()) card.svtId,
+  };
+
+  /// Group-wide: true even for a copy already at NP5. A `svtMaterialTd` id is
+  /// resolved to its base servant first.
+  bool hasTdUpgradeCopy(int svtId) {
+    final baseSvtId = Servant.getBaseSvtId(svtId);
+    if (db.gameData.servantsById[baseSvtId] == null) return false;
+    final materialTdSvtId = Servant.getMaterialTdSvtId(baseSvtId);
+    var copies = 0;
+    var anyBelowMax = false;
+    var hasMaterial = false;
+    for (final other in userSvt) {
+      if (other.svtId == baseSvtId) {
+        copies++;
+        if (other.treasureDeviceLv1 < 5) anyBelowMax = true;
+      } else if (other.svtId == materialTdSvtId) {
+        hasMaterial = true;
+      }
+    }
+    if (!anyBelowMax) return false;
+    return hasMaterial || copies >= 2;
+  }
+
   MagusGrade? get magusGrade {
     if (isQuestClear(4000709)) {
       return MagusGrade.pride;
@@ -240,12 +289,14 @@ class MasterDataManager extends MasterDataManagerBase {
     return _userQuest.questPhase >= questPhase;
   }
 
-  List<int> getSvtAppendSkillLvs(UserServantEntity userSvt) {
-    final Map<int, int> lvs = Map.fromIterable(
-      userSvtAppendPassiveSkill[userSvt.svtId]?.unlockNums ?? <int>[],
-      value: (_) => 1,
-    );
-    final appendLv = userSvtAppendPassiveSkillLv[userSvt.id];
+  List<int> getSvtAppendSkillLvs(UserServantEntity userSvt) =>
+      resolveSvtAppendSkillLvs(userSvtAppendPassiveSkill[userSvt.svtId], userSvtAppendPassiveSkillLv[userSvt.id]);
+
+  static List<int> resolveSvtAppendSkillLvs(
+    UserServantAppendPassiveSkillEntity? unlocked,
+    UserServantAppendPassiveSkillLvEntity? appendLv,
+  ) {
+    final Map<int, int> lvs = Map.fromIterable(unlocked?.unlockNums ?? <int>[], value: (_) => 1);
     if (appendLv != null) {
       lvs.addAll(Map.fromIterables(appendLv.appendPassiveSkillNums, appendLv.appendPassiveSkillLvs));
     }
@@ -291,6 +342,11 @@ class MasterDataManager extends MasterDataManagerBase {
     final item = db.gameData.items[itemId];
     if (item != null) {
       if (item.type == ItemType.eventPoint) {
+        final ref = db.gameData.others.eventPointItems[itemId];
+        if (ref != null) {
+          final point = userEventPoint[UserEventPointEntity.createPK(ref.eventId, ref.groupId)];
+          return point?.value ?? defaultValue;
+        }
         for (final eventId in [item.eventId, ...eventIds]) {
           if (eventId == 0) continue;
           for (final candidateEventId in eventIds) {
@@ -416,13 +472,14 @@ class MasterDataManager extends MasterDataManagerBase {
       ),
       priority: status0.priority,
       bond: collection?.friendshipRank ?? 0,
+      bondValue: collection?.friendship ?? 0,
       equipCmdCodes: userSvtCommandCode[svtId]?.userCommandCodeIds
           .map((userCCId) => db.gameData.commandCodesById[userCommandCode[userCCId]?.commandCodeId]?.collectionNo)
           .toList(),
       cmdCardStrengthen: userSvtCommandCard[svtId]?.commandCardParam.map((e) => e ~/ 20).toList(),
       grandSvt: userSvtGrand.lookup.values.any((e) => e.userSvtId == userSvt.id),
     );
-    return status;
+    return status..validateBond(svt);
   }
 
   CraftStatus getSvtEquipStatus(UserServantEntity userSvt) {

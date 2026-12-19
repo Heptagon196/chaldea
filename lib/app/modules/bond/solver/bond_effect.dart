@@ -66,10 +66,17 @@ class CeBondEffect {
   bool get matchesNoTraitPlaceholder => isFlat;
 
   /// Extracts the same bond effects used by the solver for one CE variant.
-  static List<CeBondEffect> extractAll(CraftEssence ce, bool limitBreak, QuestPhase quest, {required bool support}) {
+  /// [logicEventId] may reuse the resolved value for an immutable search request.
+  static List<CeBondEffect> extractAll(
+    CraftEssence ce,
+    bool limitBreak,
+    QuestPhase quest, {
+    required bool support,
+    int? logicEventId,
+  }) {
     final effects = <CeBondEffect>[];
     final eventTraits = quest.questIndividuality;
-    final eventId = quest.logicEventId ?? 0;
+    final eventId = logicEventId ?? quest.logicEventId ?? 0;
     final skills = ce.getActivatedSkills(limitBreak).values.expand((entries) => entries);
     for (final skill in skills) {
       for (final func in skill.functions) {
@@ -79,7 +86,7 @@ class CeBondEffect {
           continue;
         }
         final vals = support ? (func.followerVals?.firstOrNull ?? func.svals.firstOrNull) : func.svals.firstOrNull;
-        if (vals == null || (support && vals.ApplySupportSvt == 0)) continue;
+        if (vals == null || !vals.isSatisfySupportSvt(support)) continue;
         if (vals.EventId != null && vals.EventId != 0 && vals.EventId != eventId) continue;
         final rate = vals.RateCount ?? 0;
         final value = vals.AddCount ?? 0;

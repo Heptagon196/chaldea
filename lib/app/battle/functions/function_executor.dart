@@ -48,8 +48,7 @@ class FunctionExecutor {
     BattleServantData? target,
     int? skillLv,
   }) async {
-    BaseSkill? skill = db.gameData.baseSkills[skillId];
-    skill ??= await showEasyLoading(() => AtlasApi.skill(skillId), mask: true);
+    final skill = await battleData.loadSkill(skillId);
     final actSkillLv = skillLv ?? 1;
     if (skill != null) {
       await FunctionExecutor.executeFunctions(
@@ -134,7 +133,7 @@ class FunctionExecutor {
             continue;
           }
         }
-        if (isTransform && dataVal.NotExecOnTransform == 1) {
+        if (isTransform && dataVal.isNotExecOnTransform) {
           continue;
         }
 
@@ -168,8 +167,7 @@ class FunctionExecutor {
         final askillId = script.additionalSkillId!.getOrNull(skillLevel - 1);
         final askillLv = script.additionalSkillLv?.getOrNull(skillLevel - 1) ?? 1;
         if (askillId != null && askillId != 0) {
-          final askill =
-              db.gameData.baseSkills[askillId] ?? await showEasyLoading(() => AtlasApi.skill(askillId), mask: true);
+          final askill = await battleData.loadSkill(askillId);
           final aSkillInfo = BattleSkillInfoData(
             askill,
             type: skillInfoType ?? SkillInfoType.skillAdditional,
@@ -321,7 +319,7 @@ class FunctionExecutor {
 
       battleData.curFunc = function;
 
-      if (!await _checkCommonRelease(activator: activator, dataVals: dataVals)) {
+      if (!await _checkCommonRelease(battleData, activator: activator, dataVals: dataVals)) {
         battleData.updateLastFuncResults(function.funcId, funcIndex);
         return true;
       }
@@ -662,10 +660,7 @@ class FunctionExecutor {
     DataVals dataVals,
     int effectiveness,
   ) {
-    if (dataVals.Value == null ||
-        effectiveness == 1000 ||
-        dataVals.IgnoreValueUp == 1 ||
-        script?.IgnoreValueUp == true) {
+    if (dataVals.Value == null || effectiveness == 1000 || dataVals.isIgnoreValueUp || script?.IgnoreValueUp == true) {
       return dataVals;
     }
 
@@ -860,12 +855,12 @@ class FunctionExecutor {
       case FuncTargetType.ptSelfAnotherFirst:
         final firstOtherSelectable = aliveAllies.firstWhereOrNull((svt) {
           final targetIndiv = dataVals?.TargetIndiv;
-          final includeIgnoredIndiv = dataVals?.IncludeIgnoreIndividuality == 1;
+          final includeIgnoredIndiv = dataVals?.isIncludeIgnoreIndividuality ?? false;
           final targetIndivCheck =
               targetIndiv == null ||
               Individuality.checkSignedIndivPartialMatch(
                 self: svt.getTraits(addTraits: svt.getBuffTraits(includeIgnoreIndiv: includeIgnoredIndiv)),
-                signedTarget: [targetIndiv],
+                signedTarget: targetIndiv,
               );
           return svt != activator && targetIndivCheck;
         });
@@ -876,12 +871,12 @@ class FunctionExecutor {
       case FuncTargetType.ptSelfAnotherLast:
         final lastOtherSelectable = aliveAllies.lastWhereOrNull((svt) {
           final targetIndiv = dataVals?.TargetIndiv;
-          final includeIgnoredIndiv = dataVals?.IncludeIgnoreIndividuality == 1;
+          final includeIgnoredIndiv = dataVals?.isIncludeIgnoreIndividuality ?? false;
           final targetIndivCheck =
               targetIndiv == null ||
               Individuality.checkSignedIndivPartialMatch(
                 self: svt.getTraits(addTraits: svt.getBuffTraits(includeIgnoreIndiv: includeIgnoredIndiv)),
-                signedTarget: [targetIndiv],
+                signedTarget: targetIndiv,
               );
           return svt != activator && targetIndivCheck;
         });
@@ -1070,9 +1065,9 @@ class FunctionExecutor {
       dataVals: dataVals,
     );
 
-    final activeOnly = dataVals.IncludePassiveIndividuality != 1;
-    final includeIgnoreIndividuality = dataVals.IncludeIgnoreIndividuality == 1;
-    final excludeUnsubstate = dataVals.ExcludeUnSubStateIndiv == 1;
+    final activeOnly = !dataVals.isIncludePassiveIndividuality;
+    final includeIgnoreIndividuality = dataVals.isIncludeIgnoreIndividuality;
+    final excludeUnsubstate = dataVals.isExcludeUnSubStateIndiv;
     final List<int> selfTraits = [];
     for (final svt in traitTargets) {
       selfTraits.addAll(
@@ -1086,7 +1081,7 @@ class FunctionExecutor {
       );
     }
 
-    final includeField = dataVals.IsFuncCheckFieldIndividuality == 1;
+    final includeField = dataVals.isFuncCheckFieldIndividuality;
     if (includeField) {
       for (final buff in battleData.fieldBuffs) {
         selfTraits.addAll(buff.getTraits());
@@ -1129,10 +1124,10 @@ class FunctionExecutor {
     targets.retainWhere((svt) => svt.isAlive(battleData, function: function) || checkDead);
 
     final List<List<int>> overwriteTvals = function.getOverwriteTvalsList();
-    final activeOnly = dataVals.IncludePassiveIndividuality != 1;
-    final includeIgnoreIndividuality = dataVals.IncludeIgnoreIndividuality == 1;
-    final excludeUnsubstate = dataVals.ExcludeUnSubStateIndiv == 1;
-    final includeField = dataVals.IsFuncCheckFieldIndividuality == 1;
+    final activeOnly = !dataVals.isIncludePassiveIndividuality;
+    final includeIgnoreIndividuality = dataVals.isIncludeIgnoreIndividuality;
+    final excludeUnsubstate = dataVals.isExcludeUnSubStateIndiv;
+    final includeField = dataVals.isFuncCheckFieldIndividuality;
 
     final List<int> addBuffs = [];
     if (includeField) {
@@ -1184,12 +1179,12 @@ class FunctionExecutor {
     if (dataVals.TriggeredTargetHpRange != null || dataVals.TriggeredTargetHpRateRange != null) {
       targets.retainWhere((svt) {
         if (dataVals.TriggeredTargetHpRange != null &&
-            !DataVals.isSatisfyRangeText(svt.hp, ranges: dataVals.TriggeredTargetHpRange)) {
+            !DataVals.isSatisfyRangeText(svt.hp, ranges: dataVals.TriggeredTargetHpRange, forceEqual: true)) {
           return false;
         }
         final svtHpRate = (svt.hp / svt.maxHp * 1000).toInt();
         if (dataVals.TriggeredTargetHpRateRange != null &&
-            !DataVals.isSatisfyRangeText(svtHpRate, ranges: dataVals.TriggeredTargetHpRateRange)) {
+            !DataVals.isSatisfyRangeText(svtHpRate, ranges: dataVals.TriggeredTargetHpRateRange, forceEqual: true)) {
           return false;
         }
         return true;
@@ -1201,7 +1196,7 @@ class FunctionExecutor {
     targets.retainWhere((target) => battlePointCheck(dataVals, target));
     targets.retainWhere((target) => battlePointRateCheck(dataVals, target));
 
-    if (dataVals.CheckDuplicate == 1) {
+    if (dataVals.isCheckDuplicate) {
       final Map<int, bool>? previousExecutionResults = battleData.checkDuplicateFuncData[funcIndex]?[function.funcId];
       if (previousExecutionResults != null) {
         for (final svt in targets) {
@@ -1253,11 +1248,19 @@ class FunctionExecutor {
     return false;
   }
 
-  static Future<bool> _checkCommonRelease({required BattleServantData? activator, required DataVals dataVals}) async {
+  static Future<bool> _checkCommonRelease(
+    BattleData battleData, {
+    required BattleServantData? activator,
+    required DataVals dataVals,
+  }) async {
     final commonReleaseId = dataVals.CommonReleaseId;
     if (commonReleaseId == null || commonReleaseId == 0) return true;
 
-    final releases = await showEasyLoading(() => AtlasApi.commonRelease(commonReleaseId), mask: true);
+    final releases = await battleData.fetchResource(
+      'Common Release',
+      commonReleaseId,
+      () => AtlasApi.commonRelease(commonReleaseId),
+    );
 
     if (releases == null || releases.isEmpty) return true;
 

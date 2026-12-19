@@ -10,6 +10,7 @@ class SliderWithPrefix extends StatelessWidget {
   final int min;
   final int max;
   final int value;
+  final ValueChanged<double>? onChangeStart;
   final ValueChanged<double> onChange;
   final ValueChanged<double>? onEdit;
   final int? division;
@@ -25,6 +26,7 @@ class SliderWithPrefix extends StatelessWidget {
     required this.min,
     required this.max,
     required this.value,
+    this.onChangeStart,
     required this.onChange,
     this.onEdit,
     this.division,
@@ -87,6 +89,7 @@ class SliderWithPrefix extends StatelessWidget {
         divisions: max > min ? (division ?? max - min) : null,
         value: value.toDouble(),
         label: valueText,
+        onChangeStart: onChangeStart,
         onChanged: (v) {
           onChange(v);
         },
@@ -155,5 +158,49 @@ class _CustomTrackShape extends RoundedRectSliderTrackShape {
     final trackTop = offset.dy + (parentBox.size.height - trackHeight!) / 2;
     final trackWidth = parentBox.size.width - left - right;
     return Rect.fromLTWH(trackLeft, trackTop, trackWidth, trackHeight);
+  }
+}
+
+class FouSlider extends StatefulWidget {
+  final String label;
+  final int value;
+  final ValueChanged<int>? onChange;
+  final bool titled;
+
+  const FouSlider({super.key, required this.label, required this.value, required this.onChange, this.titled = false});
+
+  @override
+  State<FouSlider> createState() => _FouSliderState();
+}
+
+class _FouSliderState extends State<FouSlider> {
+  bool _stopAt2000 = false;
+
+  void _applyValue(double value, {bool stopAt2000 = false}) {
+    int units = (value / 10).round();
+    if (units > 200) {
+      units = stopAt2000 ? 200 : units ~/ 10 * 10;
+    } else if (units > 100) {
+      units = units ~/ 2 * 2;
+    }
+    final newValue = units * 10;
+    if (newValue == widget.value) return;
+    widget.onChange?.call(newValue);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SliderWithPrefix(
+      titled: widget.titled,
+      enableInput: widget.onChange != null,
+      label: widget.label,
+      min: 0,
+      max: 3000,
+      value: widget.value,
+      valueFormatter: (v) => widget.onChange == null ? '-' : '+$v',
+      onChangeStart: (_) => _stopAt2000 = widget.value < 2000,
+      onChange: (v) => _applyValue(v, stopAt2000: _stopAt2000),
+      onEdit: _applyValue,
+    );
   }
 }

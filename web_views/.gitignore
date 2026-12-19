@@ -1,0 +1,12 @@
+# Local directories
+/archive/
+/fixtures/
+/node_modules/
+/dist/
+/src/i18n/generated/
+/docs/
+
+# Tool and OS caches
+__pycache__/
+*.pyc
+.DS_Store

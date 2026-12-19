@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 
 import 'package:chaldea/app/api/atlas.dart';
@@ -9,6 +12,7 @@ import 'package:chaldea/utils/utils.dart';
 import 'package:chaldea/widgets/widgets.dart';
 
 import '../../tools/glpk_solver.dart';
+import '../common/glpk_engine_error_dialog.dart';
 
 bool _isPercentTypeBonus(int itemId) {
   return db.gameData.items[itemId]?.type == ItemType.eventPoint;
@@ -42,8 +46,7 @@ class _EventItemInputTabState extends State<EventItemInputTab> {
   @override
   void initState() {
     super.initState();
-    // update userdata at last
-    solver.ensureEngine();
+    unawaited(solver.ensureEngine());
     showEasyLoading(getData, mask: true);
   }
 
@@ -55,7 +58,7 @@ class _EventItemInputTabState extends State<EventItemInputTab> {
   }
 
   Future<void> getData() async {
-    params = db.settings.gameplay.eventItemCalc.putIfAbsent(widget.warId, () => EventItemCalcParams());
+    params = db.curUser.eventItemCalc.putIfAbsent(widget.warId, () => EventItemCalcParams());
     if (widget.objectiveCounts != null) {
       // [objectiveCounts] should contain all items from shop even value is 0
       // except the final event item to qp shop, event points should not be in it
@@ -114,6 +117,10 @@ class _EventItemInputTabState extends State<EventItemInputTab> {
     params.bonusPlans.sort2((e) => -e.questId);
     params.itemCounts.removeWhere((key, value) => !eventItemIds.contains(key));
     if (mounted) setState(() {});
+  }
+
+  int _getItemDemand(int itemId) {
+    return max(0, (params.itemCounts[itemId] ?? 0) - (db.curUser.items[itemId] ?? 0));
   }
 
   @override
@@ -193,7 +200,7 @@ class _EventItemInputTabState extends State<EventItemInputTab> {
   Widget _buildItemDemand(int itemId) {
     final isPoint = db.gameData.items[itemId]?.type == ItemType.eventPoint;
     final int demands = params.itemCounts[itemId] ?? 0,
-        finalDemands = params.getItemDemand(itemId),
+        finalDemands = _getItemDemand(itemId),
         ownCount = db.curUser.items[itemId] ?? 0;
     final formula = Row(
       mainAxisAlignment: MainAxisAlignment.end,
@@ -330,39 +337,20 @@ class _EventItemInputTabState extends State<EventItemInputTab> {
           runAlignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 10,
-          children: <Widget>[
-            FilledButton(
-              onPressed: running
-                  ? null
-                  : () async {
-                      setState(() {
-                        running = false;
-                      });
-                      await solve();
-                      running = false;
-                      if (mounted) setState(() {});
-                    },
-              child: Text(S.current.drop_calc_solve),
-            ),
-          ],
+          children: <Widget>[FilledButton(onPressed: running ? null : solve, child: Text(S.current.drop_calc_solve))],
         ),
       ],
     );
   }
 
   Future<void> solve() async {
-    setState(() {
-      running = true;
-    });
-    EasyLoading.show();
-
-    final itemIds = params.itemCounts.keys.where((key) => params.getItemDemand(key) > 0).toList();
+    if (running) return;
+    final itemIds = params.itemCounts.keys.where((key) => _getItemDemand(key) > 0).toList();
     final plans = params.bonusPlans
         .where((plan) => plan.enabled && plan.drops.items.keys.any((itemId) => itemIds.contains(itemId)))
         .toList();
     if (itemIds.isEmpty || plans.isEmpty) {
       EasyLoading.showInfo(S.current.input_invalid_hint);
-      running = false;
       return;
     }
     List<List<double>> matA = [];
@@ -377,17 +365,23 @@ class _EventItemInputTabState extends State<EventItemInputTab> {
       }
       matA.add(row);
     }
+    setState(() => running = true);
     try {
+      await solver.requireEngine();
+      if (!mounted) return;
+      EasyLoading.show();
       final lpParams = BasicLPParams.duplicate(
         colNames: List.generate(plans.length, (index) => index),
         rowNames: itemIds,
         matA: matA,
-        bVec: itemIds.map((e) => params.getItemDemand(e)).toList(),
+        bVec: itemIds.map((e) => _getItemDemand(e)).toList(),
         cVec: plans.map((e) => e.ap).toList(),
       );
       print([lpParams.rowNames, lpParams.bVec]);
       // key=index
       final result = await solver.callSolver(lpParams);
+      EasyLoading.dismiss();
+      if (!mounted) return;
       final solution = LPSolution(destination: 1, originalItems: itemIds, totalNum: 0, totalCost: 0);
       // solution.params = params;
       for (final col in result.keys) {
@@ -417,13 +411,20 @@ class _EventItemInputTabState extends State<EventItemInputTab> {
         );
       }
       solution.sortCountVars();
-      EasyLoading.dismiss();
       if (widget.onSolved != null) {
         widget.onSolved!(solution);
       }
+    } on JsEngineLoadException catch (error) {
+      await GlpkEngineErrorDialog.show(mounted ? context : null, error);
     } catch (e, s) {
-      logger.e('solve event item failed', e, s);
-      EasyLoading.showError(e.toString());
+      if (mounted) {
+        logger.e('solve event item failed', e, s);
+        EasyLoading.showError(e.toString());
+      } else {
+        EasyLoading.dismiss();
+      }
+    } finally {
+      if (mounted) setState(() => running = false);
     }
   }
 }

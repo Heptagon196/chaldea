@@ -776,9 +776,15 @@ class UserServantCollectionEntity with DataEntityBase<_IntStr> {
 
   int get maxFriendshipRank =>
       (svtId == kMashSvtId ? kBondLvDefaultMax - 5 : kBondLvDefaultMax) + friendshipExceedCount;
-  int get usedAllLanternCount => svtId == kMashSvtId ? friendshipExceedCount - 5 : friendshipExceedCount;
-  int get usedLanternCount => min(5, usedAllLanternCount);
-  int get usedGreatLanternCount => max(0, usedAllLanternCount - 5);
+  int get usedAllLanternCount => max(0, svtId == kMashSvtId ? friendshipExceedCount - 5 : friendshipExceedCount);
+  int get usedLanternCount => min(kNormalLanternBondLvMax - kBondLvDefaultMax, usedAllLanternCount);
+  int get usedGreatLanternCount => max(0, usedAllLanternCount - usedLanternCount);
+
+  int? get bondLimitUpgradeItemId {
+    final level = friendshipRank;
+    if (level < kBondLvDefaultMax || level >= kBondLvMax || level != maxFriendshipRank) return null;
+    return level < kNormalLanternBondLvMax ? Items.lanternId : Items.greatLanternId;
+  }
 
   Map<int, int> costumeIdsTo01() {
     Map<int, int> result = {};
@@ -827,9 +833,11 @@ class UserServantGrandEntity with DataEntityBase<int> {
   List<AppendPassiveSkillInfo> appendPassiveSkill;
   List<CommandCodeStatus> commandCode;
   List<int> commandCardParam;
-  // Map<String, dynamic> script;
+  Map<String, dynamic>? script;
   int updatedAt;
   int grandSvt; // not shown in schema
+
+  int get equipTarget2SkillChange => _toInt(script?['equipTarget2SkillChange']);
 
   @override
   int get primaryKey => grandGraphId;
@@ -865,7 +873,7 @@ class UserServantGrandEntity with DataEntityBase<int> {
     this.appendPassiveSkill = const [],
     this.commandCode = const [],
     dynamic commandCardParam,
-    // Map<String, dynamic> script,
+    this.script,
     dynamic updatedAt,
     dynamic grandSvt,
   }) : userId = _toInt(userId),
@@ -2425,6 +2433,8 @@ class UserQuestEntity with DataEntityBase<_IntStr> {
     if (_isResetInterval()) return 0;
     return questPhase;
   }
+
+  List<UserQuestStatusFlag> get statusFlags => UserQuestStatusFlag.values.where(hasStatusFlag).toList();
 
   bool hasStatusFlag(UserQuestStatusFlag flag) {
     return (status & flag.value) != 0;

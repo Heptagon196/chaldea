@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:chaldea/app/api/atlas.dart';
 import 'package:chaldea/app/battle/functions/function_executor.dart';
 import 'package:chaldea/generated/l10n.dart';
 import 'package:chaldea/models/gamedata/individuality.dart';
@@ -207,7 +206,7 @@ class BattleSkillInfoData {
             }
             break;
         }
-        final branchSkill = await AtlasApi.baseSkill(branch.skillId);
+        final branchSkill = await battleData.loadSkill(branch.skillId, showLoading: false);
         if (branchSkill == null) {
           battleData.battleLogger.error(
             'Skill ${skill?.id} condBranchSkillInfo: branch skill ${branch.skillId} not found',
@@ -244,6 +243,16 @@ class BattleSkillInfoData {
       } else if (battleData.mounted) {
         selectedActionIndex = await SkillActSelectDialog.show(battleData, activator, curSkill, skillLv);
         battleData.replayDataRecord.skillActSelectSelections.add(selectedActionIndex);
+      }
+      final selectAddInfo = skillScript!.SelectAddInfo![skillLv - 1];
+      final index = selectedActionIndex;
+      final button = index == null ? null : selectAddInfo.btn.getOrNull(index);
+      if (index != null && button != null) {
+        final title = Transl.miscScope('SelectAddInfo')(selectAddInfo.title).l;
+        final option = button.buildSpan(index).toPlainText(includePlaceholders: false);
+        final description = title.isEmpty ? option : '$title: $option';
+        final label = S.current.battle_select_effect;
+        battleData.battleLogger.action('$label: $description');
       }
     }
     param?.selectAddIndex = selectedActionIndex;

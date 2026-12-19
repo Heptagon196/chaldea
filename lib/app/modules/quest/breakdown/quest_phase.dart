@@ -153,6 +153,21 @@ class _QuestPhaseWidgetState extends State<QuestPhaseWidget> {
     QuestPhase? curPhase = questPhase ?? getCachedData();
     List<Widget?> children = [getPhaseHeader(phase, curPhase)];
     if (curPhase != null) {
+      final extraDetail = curPhase.extraDetail;
+      if (!curPhase.stages.any((stage) => stage.wave == 1) &&
+          [
+            extraDetail?.movieFolder,
+            extraDetail?.maleMovieFolder,
+            extraDetail?.femaleMovieFolder,
+          ].nonNulls.any((folder) => folder.trim().isNotEmpty)) {
+        children.add(
+          ListTile(
+            leading: const Icon(Icons.play_circle_outline),
+            title: Text(S.current.opening_movie),
+            onTap: () => router.pushPage(WaveInfoPage(questPhase: curPhase, region: widget.region)),
+          ),
+        );
+      }
       for (final stage in curPhase.stages) {
         children.add(buildStage(curPhase, stage));
         final stageCutin = stage.cutin;
@@ -176,7 +191,7 @@ class _QuestPhaseWidgetState extends State<QuestPhaseWidget> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
-      children: divideTiles(children.whereType<Widget>(), divider: const Divider(height: 5, thickness: 0.5)),
+      children: divideTiles(children.nonNulls, divider: const Divider(height: 5, thickness: 0.5)),
     );
   }
 
@@ -244,6 +259,7 @@ class _QuestPhaseWidgetState extends State<QuestPhaseWidget> {
         ((curPhase?.consumeType ?? phaseDetail?.consumeType2 ?? effPhase.consumeType) == ConsumeType.ap &&
         (phaseDetail?.actConsume ?? effPhase.consume) == 0);
     final questSelects = curPhase?.extraDetail?.questSelect;
+    final phaseRouteSelect = curPhase?.extraDetail?.phaseRouteSelect ?? 0;
     List<Widget> headerRows = [
       Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -319,6 +335,20 @@ class _QuestPhaseWidgetState extends State<QuestPhaseWidget> {
                     text: ' $selectId ',
                     onTap: () => router.push(url: Routes.questI(selectId)),
                   ),
+            ],
+          ),
+          textAlign: TextAlign.center,
+        ),
+      if (phaseRouteSelect > 0 && phaseRouteSelect != effPhase.id)
+        Text.rich(
+          TextSpan(
+            text: '${S.current.branch_quest}(${S.current.quest_phase} $phase): ',
+            children: [
+              SharedBuilder.textButtonSpan(
+                context: context,
+                text: ' $phaseRouteSelect ',
+                onTap: () => router.push(url: Routes.questI(phaseRouteSelect), region: widget.region),
+              ),
             ],
           ),
           textAlign: TextAlign.center,
@@ -538,10 +568,7 @@ class _QuestPhaseWidgetState extends State<QuestPhaseWidget> {
   }
 
   Widget? buildAiNpc(QuestPhase curPhase) {
-    final aiNpcs = [
-      curPhase.extraDetail?.aiNpc,
-      ...?curPhase.extraDetail?.aiMultiNpc,
-    ].whereType<QuestPhaseAiNpc>().toList();
+    final aiNpcs = <QuestPhaseAiNpc>[?curPhase.extraDetail?.aiNpc, ...?curPhase.extraDetail?.aiMultiNpc];
     if (aiNpcs.isEmpty) return null;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -620,7 +647,7 @@ class _QuestPhaseWidgetState extends State<QuestPhaseWidget> {
     final overwriteEquips = [
       curPhase.extraDetail?.overwriteEquipSkills,
       curPhase.extraDetail?.addEquipSkills,
-    ].whereType<OverwriteEquipSkills>().toList();
+    ].nonNulls.toList();
     for (final equip in overwriteEquips) {
       children.add(
         Row(

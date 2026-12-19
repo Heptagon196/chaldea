@@ -170,3 +170,66 @@ class _FutureBuilder2State<K, V> extends State<FutureBuilder2<K, V>> {
         : widget.onFailed?.call(context) ?? const SizedBox();
   }
 }
+
+class LevelProgressBar extends StatelessWidget {
+  final int elapsed;
+  final int total;
+
+  /// Whether the level cap is reached. When null, it is inferred from progress.
+  ///
+  /// Inferred cap means [elapsed] has reached [total]; a zero [total] stays
+  /// "not reached" because no progress can be measured.
+  final bool? atLimit;
+  final double? minHeight;
+  final EdgeInsetsGeometry? padding;
+
+  /// Radius of the outer corners. A null radius gives semicircular ends.
+  final double? radius;
+
+  const LevelProgressBar({
+    super.key,
+    required this.elapsed,
+    required this.total,
+    this.atLimit,
+    this.minHeight,
+    this.padding,
+    this.radius,
+  }) : assert(radius == null || radius >= 0);
+
+  @override
+  Widget build(BuildContext context) {
+    final reachedLimit = atLimit ?? (total > 0 && elapsed >= total);
+    final progress = reachedLimit ? 1.0 : (total == 0 ? 0.0 : (elapsed / total).clamp(0.0, 1.0));
+
+    // Original red-track palette
+    // - At cap: Colors.green
+    // - At 0%: Colors.red
+    // - In progress: Colors.blue fill, Colors.red track
+    // Previous neutral-track palette
+    // - At cap: Colors.green
+    // - At 0%: Colors.amber
+    // - In progress: Colors.blue fill, colorScheme.surfaceContainerHighest track
+    // Current palette
+    // - At cap: Colors.green
+    // - At 0%: Colors.amber
+    // - In progress: Colors.blue fill, Colors.red track
+    final radius = this.radius;
+    final shape = radius == null
+        ? const StadiumBorder()
+        : RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
+    // Clip the full bar so the boundary between the fill and track stays straight.
+    final indicator = ClipPath(
+      clipper: ShapeBorderClipper(shape: shape),
+      child: LinearProgressIndicator(
+        minHeight: minHeight,
+        value: progress,
+        color: reachedLimit ? Colors.green : Colors.blue,
+        backgroundColor: progress == 0 ? Colors.amber : Colors.red,
+        borderRadius: BorderRadius.zero,
+        stopIndicatorRadius: 0,
+        trackGap: 0,
+      ),
+    );
+    return padding == null ? indicator : Padding(padding: padding!, child: indicator);
+  }
+}

@@ -37,8 +37,9 @@ class _SubTabInfo {
 class ServantDetailPage extends StatefulWidget {
   final int? id;
   final Servant? svt;
+  final SvtTab? initialTab;
 
-  const ServantDetailPage({super.key, this.id, this.svt});
+  const ServantDetailPage({super.key, this.id, this.svt, this.initialTab});
 
   @override
   State<StatefulWidget> createState() => ServantDetailPageState();
@@ -85,9 +86,11 @@ class ServantDetailPageState extends State<ServantDetailPage> with SingleTickerP
       return NotFoundPage(url: Routes.servantI(widget.id ?? 0));
     }
 
-    builders = db.settings.display.sortedSvtTabs.map((e) => _getBuilder(e)).whereType<_SubTabInfo>().toList();
+    builders = <_SubTabInfo>[for (final e in db.settings.display.sortedSvtTabs) ?_getBuilder(e)];
+    final initialIndex = builders.indexWhere((builder) => builder.tab == widget.initialTab);
     return DefaultTabController(
       length: builders.length,
+      initialIndex: initialIndex < 0 ? 0 : initialIndex,
       child: Scaffold(
         body: NestedScrollView(
           headerSliverBuilder: _sliverBuilder,

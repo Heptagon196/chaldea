@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:intl/intl.dart';
-import 'package:window_manager/window_manager.dart';
 
 import 'package:chaldea/app/api/chaldea.dart';
 import 'package:chaldea/app/api/chaldea_server.dart';
@@ -23,9 +22,9 @@ import 'package:chaldea/widgets/screenshot.dart';
 import 'package:chaldea/widgets/widgets.dart';
 
 import '../generated/l10n.dart';
-import '../models/db.dart';
 import '../fgaa/appearance.dart';
 import '../fgaa/host_scope.dart';
+import '../models/models.dart';
 import '../packages/ads/ads.dart';
 import '../packages/language.dart';
 import '../packages/method_channel/method_channel_chaldea.dart';
@@ -33,6 +32,7 @@ import '../packages/network.dart';
 import '../packages/platform/platform.dart';
 import 'app.dart';
 import 'modules/auth/change_email_page.dart';
+import 'modules/home/subpage/privacy_center_page.dart';
 import 'routes/parser.dart';
 import 'tools/app_window.dart';
 
@@ -47,7 +47,7 @@ class Chaldea extends StatefulWidget {
   _ChaldeaState createState() => _ChaldeaState();
 }
 
-class _ChaldeaState extends State<Chaldea> with AfterLayoutMixin, WindowListener {
+class _ChaldeaState extends State<Chaldea> with AfterLayoutMixin, WidgetsBindingObserver {
   final routeInformationParser = AppRouteInformationParser();
   final backButtonDispatcher = RootBackButtonDispatcher();
 
@@ -80,7 +80,7 @@ class _ChaldeaState extends State<Chaldea> with AfterLayoutMixin, WindowListener
           );
     final lightTheme = widget.hostAppearance?.apply(withHostFont(AppTheme.light())) ?? withHostFont(AppTheme.light());
     final darkTheme = widget.hostAppearance?.apply(withHostFont(AppTheme.dark())) ?? withHostFont(AppTheme.dark());
-    Widget child = Screenshot(
+    final child = Screenshot(
       controller: db.runtimeData.screenshotController,
       child: MaterialApp.router(
         title: kAppName,
@@ -103,30 +103,28 @@ class _ChaldeaState extends State<Chaldea> with AfterLayoutMixin, WindowListener
         builder: (context, widget) {
           ErrorWidget.builder = _ErrorWidget.errorWidgetBuilder;
           isEasyLoadingAttached = true;
-          widget = FlutterEasyLoading(key: _easyLoadingKey, child: widget);
+          Widget child = FlutterEasyLoading(key: _easyLoadingKey, child: widget);
           // ignore: deprecated_member_use
-          return MaterialUiCompatibilityBridge(child: widget);
+          child = MaterialUiCompatibilityBridge(child: child);
+          if (PlatformU.isAndroid) {
+            final theme = Theme.of(context);
+            final isDark = theme.brightness == Brightness.dark;
+            final overlayStyle = isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark;
+            // Pages without an AppBar, including split-view placeholders, need a theme-aware fallback.
+            child = AnnotatedRegion<SystemUiOverlayStyle>(
+              value: overlayStyle.copyWith(
+                statusBarColor: Colors.transparent,
+                systemNavigationBarColor: theme.scaffoldBackgroundColor,
+                // Both presets use light navigation icons, so override them separately.
+                systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+              ),
+              child: child,
+            );
+          }
+          return child;
         },
       ),
     );
-    if (PlatformU.isAndroid) {
-      child = AnnotatedRegion<SystemUiOverlayStyle>(
-        value: db.settings.appearance.isResolvedDarkMode
-            ? SystemUiOverlayStyle.dark.copyWith(
-                // statusBarColor: Colors.transparent,
-                systemNavigationBarColor: darkTheme.scaffoldBackgroundColor,
-                // statusBarIconBrightness: Brightness.light,
-                systemNavigationBarIconBrightness: Brightness.light,
-              )
-            : SystemUiOverlayStyle.light.copyWith(
-                // statusBarColor: Colors.transparent,
-                systemNavigationBarColor: lightTheme.scaffoldBackgroundColor,
-                // statusBarIconBrightness: Brightness.dark,
-                systemNavigationBarIconBrightness: Brightness.dark,
-              ),
-        child: child,
-      );
-    }
     return HostScope(embedded: widget.embedded, child: child);
   }
 
@@ -150,28 +148,52 @@ class _ChaldeaState extends State<Chaldea> with AfterLayoutMixin, WindowListener
     }
 
     if (widget.embedded) return;
-    SystemChannels.lifecycle.setMessageHandler((msg) async {
-      // debugPrint('SystemChannels> $msg');
-      if (msg == AppLifecycleState.resumed.toString()) {
-        // Actions when app is resumed
-        network.check();
-      } else if (msg == AppLifecycleState.inactive.toString()) {
-        db.saveAll();
-        if (NetworkManagerBase.hasCalled) {
-          try {
-            await HomeWidgetX.saveFakerStatus();
-            await HomeWidgetX.updateFakerStatus();
-          } catch (e, s) {
-            print(e);
-            print(s);
-          }
-        }
-        // debugPrint('save userdata before being inactive');
-      }
-      return null;
-    });
+    // Keep the framework's lifecycle handler so a background launch can resume frame scheduling.
+    WidgetsBinding.instance.addObserver(this);
+  }
 
-    windowManager.addListener(this);
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) async {
+    if (state == AppLifecycleState.resumed) {
+      network.check();
+    } else if (state == AppLifecycleState.inactive || state == AppLifecycleState.hidden) {
+      db.saveAll();
+      if (NetworkManagerBase.hasCalled) {
+        try {
+          await HomeWidgetX.saveFakerStatus();
+          await HomeWidgetX.updateFakerStatus();
+        } catch (e, s) {
+          print(e);
+          print(s);
+        }
+      }
+    }
+  }
+
+  Future<void> _ensurePrivacyConsent(BuildContext context) async {
+    final privacy = db.settings.display.privacy;
+    final agreedBefore = privacy.accepted;
+    final needAsk = privacy.needsConsent;
+    if (kDebugMode) {
+      debugPrint(
+        '[privacy] accepted=${privacy.accepted} version=${privacy.acceptedVersion}'
+        '/$kPrivacyPolicyVersion asked=${privacy.consentAsked} needAsk=$needAsk',
+      );
+    }
+    if (!needAsk) {
+      rootRouter.appState.consentPending = false;
+      if (privacy.consentSatisfied) {
+        final wasDebugOn = AppInfo.isDebugOn;
+        await AppInfo.onConsentGranted(db.paths.appPath);
+        if (wasDebugOn != AppInfo.isDebugOn) db.notifyAppUpdate();
+      }
+      return;
+    }
+    final dialogContext = router.navigatorKey.currentContext ?? kAppKey.currentContext ?? context;
+    final agreed = await PrivacyConsentDialog.show(dialogContext, isUpdate: agreedBefore);
+    if (kDebugMode) debugPrint('[privacy] consent dialog result: $agreed');
+    await applyPrivacyConsent(agreed == true);
+    rootRouter.appState.consentPending = false;
   }
 
   @override
@@ -181,6 +203,7 @@ class _ChaldeaState extends State<Chaldea> with AfterLayoutMixin, WindowListener
     if (PlatformU.isWindows) {
       MethodChannelChaldea.setWindowPos();
     }
+    await _ensurePrivacyConsent(context);
     AppAds.init();
 
     // Silent migration of legacy Worker tokens runs in the background after the
@@ -327,13 +350,10 @@ class _ChaldeaState extends State<Chaldea> with AfterLayoutMixin, WindowListener
 
   @override
   void dispose() {
-    if (!widget.embedded) windowManager.removeListener(this);
+    if (!widget.embedded) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
     super.dispose();
-  }
-
-  @override
-  void onWindowClose() {
-    AppWindowUtil.onWindowClose();
   }
 }
 

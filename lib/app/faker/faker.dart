@@ -152,9 +152,9 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
 
   /// Quest id and phase are metadata the player only verifies, so they sit as
   /// chips one line tall instead of taking a card row of their own.
-  Widget _questValueChip(String label, {VoidCallback? onPressed}) {
+  Widget _questValueChip(Widget label, {VoidCallback? onPressed}) {
     return ActionChip(
-      label: Text(label),
+      label: label,
       onPressed: onPressed,
       visualDensity: VisualDensity.compact,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -245,7 +245,7 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
           },
         ),
         title: appBarTitle,
-        actions: [appBarProgressRing, runtime.buildHistoryButton(context), runtime.buildMenuButton(context)],
+        actions: [appBarStatus, runtime.buildHistoryButton(context), runtime.buildMenuButton(context)],
       ),
       body: PopScope(canPop: false, child: FakerTileTheme(child: body)),
     );
@@ -280,7 +280,10 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
             ),
           ),
           const Divider(height: 1),
-          buttonBar,
+          ValueListenableBuilder<bool>(
+            valueListenable: runtime.runningTask,
+            builder: (context, running, _) => _buildButtonBar(running),
+          ),
         ],
       ),
     );
@@ -357,7 +360,8 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
     );
   }
 
-  Widget get appBarProgressRing {
+  Widget get appBarStatus {
+    final userGame = mstData.user ?? agent.user.userGame;
     return ValueListenableBuilder<double>(
       valueListenable: _headerCollapse,
       builder: (context, progress, _) {
@@ -368,11 +372,25 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
             widthFactor: progress,
             child: Opacity(
               opacity: progress,
-              child: runtime.buildCircularProgress(
-                context: context,
-                showElapsed: true,
-                size: 16,
-                padding: .symmetric(horizontal: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (userGame != null)
+                    TimerUpdate(
+                      builder: (context, _) => Text(
+                        '${userGame.calCurAp()}/${userGame.actMax}'
+                        '\n${Duration(seconds: (userGame.actRecoverAt - DateTime.now().timestamp)).toString().split('.').first}',
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  runtime.buildCircularProgress(
+                    context: context,
+                    showElapsed: true,
+                    size: 16,
+                    padding: .symmetric(horizontal: 8),
+                  ),
+                ],
               ),
             ),
           ),
@@ -384,25 +402,10 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
   /// Shown instead of the page title once the status card has collapsed.
   Widget get collapsedAppBarTitle {
     final userGame = mstData.user ?? agent.user.userGame;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '[${agent.user.serverName}] ${userGame?.displayName ?? "not login"}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 15),
-        ),
-        if (userGame != null)
-          TimerUpdate(
-            builder: (context, _) => Text(
-              '${userGame.calCurAp()}/${userGame.actMax} '
-              '${Duration(seconds: (userGame.actRecoverAt - DateTime.now().timestamp)).toString().split('.').first}',
-              style: const TextStyle(fontSize: 11),
-            ),
-          ),
-      ],
+    return Text(
+      '[${agent.user.serverName}] ${userGame?.displayName ?? "not login"}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
   }
 
@@ -610,7 +613,12 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
       );
       if (expTotal > 0) {
         children.add(
-          BondProgress(value: exp, total: expTotal, padding: const EdgeInsets.symmetric(horizontal: 16), minHeight: 4),
+          LevelProgressBar(
+            elapsed: exp,
+            total: expTotal,
+            minHeight: 4,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+          ),
         );
       }
 
@@ -651,10 +659,11 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
       }
       children.add(
         SimpleAccordion(
+          canTapOnHeader: false,
           headerBuilder: (context, _) {
-            final resultName = lastResult != null && lastResult.battleId == battleEntity.id ? resultType?.name : null;
             return ListTile(
               dense: true,
+              onTap: () => router.push(url: Routes.questI(battleEntity.questId, battleEntity.questPhase)),
               title: Text(
                 _describeQuest(
                   battleEntity.questId,
@@ -662,50 +671,37 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
                   battleEntity.battleInfo?.enemyDeck.map((e) => e.svts.length).join('-'),
                 ),
               ),
-              subtitle: Text([?resultName, if (dropItems.isNotEmpty) '${dropItems.length} drops'].join(' · ')),
-              trailing: IconButton(
-                tooltip: 'Open quest',
-                visualDensity: VisualDensity.compact,
-                onPressed: () => router.push(url: Routes.questI(battleEntity.questId, battleEntity.questPhase)),
-                icon: Icon(DirectionalIcons.keyboard_arrow_forward(context)),
-              ),
+              subtitle: dropItems.isEmpty
+                  ? null
+                  : Wrap(
+                      children: [
+                        for (final itemId in dropItems.keys.toList()..sort((a, b) => Item.compare2(a, b)))
+                          db.gameData.craftEssencesById.containsKey(itemId)
+                              ? db.gameData.craftEssencesById[itemId]!.iconBuilder(
+                                  context: context,
+                                  height: 32,
+                                  text: '+${dropItems[itemId]!.format()}',
+                                )
+                              : Item.iconBuilder(
+                                  context: context,
+                                  item: null,
+                                  itemId: itemId,
+                                  height: 32,
+                                  text: [
+                                    '+${dropItems[itemId]!.format()}',
+                                    mstData.getItemOrSvtNum(itemId, eventIds: [battleEntity.eventId]).format(),
+                                  ].join('\n'),
+                                ),
+                      ],
+                    ),
             );
           },
           contentBuilder: (context) {
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  child: FormationCard(
-                    formation: BattleTeamFormationX.fromBattleEntity(battleEntity: battleEntity, mstData: mstData),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: Wrap(
-                    children: [
-                      for (final itemId in dropItems.keys.toList()..sort((a, b) => Item.compare2(a, b)))
-                        db.gameData.craftEssencesById.containsKey(itemId)
-                            ? db.gameData.craftEssencesById[itemId]!.iconBuilder(
-                                context: context,
-                                height: 36,
-                                text: '+${dropItems[itemId]!.format()}',
-                              )
-                            : Item.iconBuilder(
-                                context: context,
-                                item: null,
-                                itemId: itemId,
-                                height: 36,
-                                text: [
-                                  '+${dropItems[itemId]!.format()}',
-                                  mstData.getItemOrSvtNum(itemId, eventIds: [battleEntity.eventId]).format(),
-                                ].join('\n'),
-                              ),
-                    ],
-                  ),
-                ),
-              ],
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: FormationCard(
+                formation: BattleTeamFormationX.fromBattleEntity(battleEntity: battleEntity, mstData: mstData),
+              ),
             );
           },
         ),
@@ -747,11 +743,16 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
           for (final itemId in questDropIds.followedBy(battleOption.targetDrops.keys)) {
             runtime.agentData.totalDropStat.items.putIfAbsent(itemId, () => 0);
           }
-          final _questPhase = AtlasApi.questPhaseCache(battleOption.questId, battleOption.questPhase);
-          if (_questPhase != null) {
-            for (final drop in _questPhase.drops) {
+          final questPhase =
+              AtlasApi.questPhaseCache(battleOption.questId, battleOption.questPhase, null, runtime.region) ??
+              AtlasApi.questPhaseCache(battleOption.questId, battleOption.questPhase);
+          if (questPhase != null) {
+            for (final drop in questPhase.drops) {
               final ce = db.gameData.craftEssencesById[drop.objectId];
               if (ce != null && ce.rarity == 5) {
+                runtime.agentData.totalDropStat.items.putIfAbsent(drop.objectId, () => 0);
+              }
+              if (drop.type == .item && db.gameData.items.containsKey(drop.objectId)) {
                 runtime.agentData.totalDropStat.items.putIfAbsent(drop.objectId, () => 0);
               }
             }
@@ -933,22 +934,18 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
     Widget? title, subtitle;
     if (eventId != null && day != null) {
       final mstRaid = mstData.mstEventRaid[EventRaidEntity.createPK(eventId, day)];
-      final record = runtime.agentData.getRaidRecord(eventId, day).history.lastOrNull;
+      final raidInfo = runtime.agentData.getRaidRecord(eventId, day).history.lastOrNull?.raidInfo;
       title = Text(
         [
           'Raid day $day ${mstRaid?.name ?? ""}',
-          if (record != null)
-            '${record.raidInfo.totalDamage.format(compact: false, groupSeparator: ",")}'
-                '/${record.raidInfo.maxHp.format(compact: false, groupSeparator: ",")}'
-                '  (${record.raidInfo.rate.format(percent: true)})',
+          if (raidInfo != null)
+            '${raidInfo.totalDamage.format(compact: false, groupSeparator: ",")}'
+                '/${raidInfo.maxHp.format(compact: false, groupSeparator: ",")}'
+                '  (${raidInfo.rate.format(percent: true)})',
         ].join('\n'),
       );
-      if (record != null) {
-        subtitle = BondProgress(
-          value: record.raidInfo.totalDamage,
-          total: max(record.raidInfo.maxHp, record.raidInfo.maxHp),
-          minHeight: 4,
-        );
+      if (raidInfo != null) {
+        subtitle = LevelProgressBar(elapsed: raidInfo.totalDamage, total: raidInfo.maxHp, minHeight: 4);
       }
     } else {
       title = Text('Raids');
@@ -1018,14 +1015,10 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
               battleOption.recoverIds.remove(recoverId);
             });
           },
-          itemBuilder: (context, recoverId, handle) => GestureDetector(
-            onTap: handle.tap,
-            onLongPress: handle.longPress,
-            child: CachedImage(
-              imageUrl: apRecovers.firstWhereOrNull((e) => e.id == recoverId)?.icon,
-              width: 32,
-              height: 32 * 144 / 132,
-            ),
+          itemBuilder: (context, recoverId) => CachedImage(
+            imageUrl: apRecovers.firstWhereOrNull((e) => e.id == recoverId)?.icon,
+            width: 32,
+            height: 32 * 144 / 132,
           ),
         ),
         SwitchListTile.adaptive(
@@ -1119,16 +1112,11 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
               },
             ).showDialog(context);
           },
-          itemBuilder: (context, itemId, handle) => GestureDetector(
-            onTap: handle.tap,
-            onLongPress: handle.longPress,
-            child: GameCardMixin.anyCardItemBuilder(
-              context: context,
-              id: itemId,
-              width: 42,
-              text: battleOption.targetDrops[itemId]!.toString(),
-              onTap: handle.tap,
-            ),
+          itemBuilder: (context, itemId) => GameCardMixin.anyCardItemBuilder(
+            context: context,
+            id: itemId,
+            width: 42,
+            text: battleOption.targetDrops[itemId]!.toString(),
           ),
         ),
         const Divider(indent: 16, endIndent: 16, height: 1),
@@ -1188,16 +1176,11 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
               },
             ).showDialog(context);
           },
-          itemBuilder: (context, itemId, handle) => GestureDetector(
-            onTap: handle.tap,
-            onLongPress: handle.longPress,
-            child: GameCardMixin.anyCardItemBuilder(
-              context: context,
-              id: itemId,
-              width: 42,
-              text: battleOption.winTargetItemNum[itemId]?.toString(),
-              onTap: handle.tap,
-            ),
+          itemBuilder: (context, itemId) => GameCardMixin.anyCardItemBuilder(
+            context: context,
+            id: itemId,
+            width: 42,
+            text: battleOption.winTargetItemNum[itemId]?.toString(),
           ),
         ),
       ],
@@ -1207,6 +1190,8 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
   Widget get battleSetupOptionSection {
     final List<Widget> children = [];
     final quest = db.gameData.quests[battleOption.questId];
+    final previousQuest = db.gameData.quests[battleOption.questId - 1];
+    final nextQuest = db.gameData.quests[battleOption.questId + 1];
     final questPhase =
         AtlasApi.questPhaseCache(battleOption.questId, battleOption.questPhase, null, runtime.region) ??
         AtlasApi.questPhaseCache(battleOption.questId, battleOption.questPhase);
@@ -1255,31 +1240,61 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
         onTap: () => router.push(url: Routes.questI(battleOption.questId, battleOption.questPhase)),
       ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 4,
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        child: Row(
+          spacing: 4,
+          mainAxisAlignment: .center,
           children: [
-            _questValueChip(
-              'ID ${battleOption.questId}',
-              onPressed: () {
-                runtime.lockTask(() {
-                  InputCancelOkDialog.number(
-                    title: 'Quest ID',
-                    initValue: battleOption.questId,
-                    onSubmit: (questId) async {
-                      if (await runtime.battle.selectQuest(questId)) {
-                        _onChangeQuest();
-                      }
-                      if (mounted) setState(() {});
-                    },
-                  ).showDialog(context);
-                });
-              },
+            IconButton(
+              tooltip: 'Quest ID −1',
+              icon: const Icon(Icons.chevron_left),
+              iconSize: 18,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+              style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+              onPressed:
+                  runtime.runningTask.value ||
+                      previousQuest == null ||
+                      previousQuest.flags.contains(QuestFlag.superBoss)
+                  ? null
+                  : () => runtime.lockTask(() => runtime.battle.selectQuest(previousQuest.id, quest: previousQuest)),
             ),
-            _questValueChip(
-              'phase ${battleOption.questPhase}/${quest != null && quest.phases.isNotEmpty ? Maths.max(quest.phases) : "-"}',
-              onPressed: quest == null || quest.phases.isEmpty ? null : _pickQuestPhase,
+            Flexible(
+              flex: 6,
+              child: _questValueChip(
+                Text('ID ${battleOption.questId}', maxLines: 1, overflow: .ellipsis),
+                onPressed: () {
+                  runtime.lockTask(() {
+                    InputCancelOkDialog.number(
+                      title: 'Quest ID',
+                      initValue: battleOption.questId,
+                      onSubmit: (questId) => runtime.lockTask(() => runtime.battle.selectQuest(questId)),
+                    ).showDialog(context);
+                  });
+                },
+              ),
+            ),
+            Flexible(
+              flex: 5,
+              child: _questValueChip(
+                Text(
+                  'P${battleOption.questPhase}/${quest != null && quest.phases.isNotEmpty ? Maths.max(quest.phases) : "-"}',
+                  maxLines: 1,
+                  overflow: .ellipsis,
+                ),
+                onPressed: quest == null || quest.phases.isEmpty ? null : _pickQuestPhase,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Quest ID +1',
+              icon: const Icon(Icons.chevron_right),
+              iconSize: 18,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+              style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+              onPressed: runtime.runningTask.value || nextQuest == null || nextQuest.flags.contains(QuestFlag.superBoss)
+                  ? null
+                  : () => runtime.lockTask(() => runtime.battle.selectQuest(nextQuest.id, quest: nextQuest)),
             ),
           ],
         ),
@@ -1303,18 +1318,26 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
             continue;
         }
 
-        if (!event.isCampaignQuest(battleOption.questId)) continue;
+        if (!runtime.battle.isQuestCampaign(campaign, event, battleOption.questId)) continue;
 
         campaigns.add(event);
         break;
       }
     }
+    final apCampaigns = runtime.battle.questApCampaigns(battleOption.questId);
+    final baseConsume = questPhase?.consume ?? quest?.consume ?? 0;
     if (campaigns.isNotEmpty) {
       children.add(
         ListTile(
           dense: true,
           title: Text(campaigns.map((e) => e.lName.l).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text('${campaigns.length} ${S.current.event_campaign}'),
+          subtitle: Text(
+            [
+              '${campaigns.length} ${S.current.event_campaign}',
+              if (apCampaigns.isNotEmpty && baseConsume > 0)
+                'AP ${runtime.battle.getQuestApConsume(battleOption.questId, baseConsume)}',
+            ].join(' · '),
+          ),
           onTap: () {
             SimpleDialog(
               title: Text(S.current.event_campaign),
@@ -1377,14 +1400,10 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
           });
         },
         onSecondary: (svtId) => db.gameData.servantsById[svtId]?.routeTo(),
-        itemBuilder: (context, svtId, handle) => GestureDetector(
-          onTap: handle.tap,
-          onLongPress: handle.longPress,
-          child: GameCardMixin.cardIconBuilder(
-            context: context,
-            icon: db.gameData.servantsById[svtId]?.borderedIcon ?? Atlas.common.emptySvtIcon,
-            width: 36,
-          ),
+        itemBuilder: (context, svtId) => GameCardMixin.cardIconBuilder(
+          context: context,
+          icon: db.gameData.servantsById[svtId]?.borderedIcon ?? Atlas.common.emptySvtIcon,
+          width: 36,
         ),
       ),
 
@@ -1420,14 +1439,10 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
           });
         },
         onSecondary: (ceId) => db.gameData.craftEssencesById[ceId]?.routeTo(),
-        itemBuilder: (context, ceId, handle) => GestureDetector(
-          onTap: handle.tap,
-          onLongPress: handle.longPress,
-          child: GameCardMixin.cardIconBuilder(
-            context: context,
-            icon: db.gameData.craftEssencesById[ceId]?.borderedIcon ?? Atlas.common.emptyCeIcon,
-            width: 36,
-          ),
+        itemBuilder: (context, ceId) => GameCardMixin.cardIconBuilder(
+          context: context,
+          icon: db.gameData.craftEssencesById[ceId]?.borderedIcon ?? Atlas.common.emptyCeIcon,
+          width: 36,
         ),
       ),
     ]);
@@ -1464,14 +1479,10 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
             });
           },
           onSecondary: (ceId) => db.gameData.craftEssencesById[ceId]?.routeTo(),
-          itemBuilder: (context, ceId, handle) => GestureDetector(
-            onTap: handle.tap,
-            onLongPress: handle.longPress,
-            child: GameCardMixin.cardIconBuilder(
-              context: context,
-              icon: db.gameData.craftEssencesById[ceId]?.borderedIcon ?? Atlas.common.emptyCeIcon,
-              width: 36,
-            ),
+          itemBuilder: (context, ceId) => GameCardMixin.cardIconBuilder(
+            context: context,
+            icon: db.gameData.craftEssencesById[ceId]?.borderedIcon ?? Atlas.common.emptyCeIcon,
+            width: 36,
           ),
         ),
       );
@@ -1789,17 +1800,25 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
             });
           },
         ),
-        SwitchListTile.adaptive(
+        ListTile(
           dense: true,
-          value: battleOption.checkQuestCondition,
-          title: const Text("Check quest release condition"),
-          onChanged: (v) {
-            runtime.lockTask(() {
-              setState(() {
-                battleOption.checkQuestCondition = v;
+          title: const Text("Quest release condition default"),
+          trailing: DropdownButton<bool?>(
+            value: battleOption.questCondDefault,
+            underline: const SizedBox(),
+            items: const [
+              DropdownMenuItem<bool?>(value: true, child: Text('Unknown: Open')),
+              DropdownMenuItem<bool?>(value: false, child: Text('Unknown: Fail')),
+              DropdownMenuItem<bool?>(value: null, child: Text('Off')),
+            ],
+            onChanged: (v) {
+              runtime.lockTask(() {
+                setState(() {
+                  battleOption.questCondDefault = v;
+                });
               });
-            });
-          },
+            },
+          ),
         ),
         SwitchListTile.adaptive(
           dense: true,
@@ -1960,14 +1979,10 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
               agent.network.setLocalNotification(removedAps: [ap]);
             });
           },
-          itemBuilder: (context, ap, handle) => GestureDetector(
-            onTap: handle.tap,
-            onLongPress: handle.longPress,
-            child: Chip(
-              label: Text(ap == 0 ? (agent.user.userGame?.actMax.toString() ?? 'Full') : ap.toString()),
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
+          itemBuilder: (context, ap) => Chip(
+            label: Text(ap == 0 ? (agent.user.userGame?.actMax.toString() ?? 'Full') : ap.toString()),
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
         ),
         Center(
@@ -2068,12 +2083,8 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
               if (mounted) setState(() {});
             });
           },
-          itemBuilder: (context, targetId, handle) => GestureDetector(
-            onLongPress: handle.longPress,
-            // No secondary action here, so let the card fall back to opening
-            // the item's detail page on tap.
-            child: GameCardMixin.anyCardItemBuilder(context: context, id: targetId, width: 36),
-          ),
+          itemBuilder: (context, targetId) =>
+              GameCardMixin.anyCardItemBuilder(context: context, id: targetId, width: 36),
         ),
       ],
     );
@@ -2154,27 +2165,12 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
     );
   }
 
-  Widget get buttonBar {
+  Widget _buildButtonBar(bool running) {
     final bool loggedIn = mstData.isLoggedIn, inBattle = runtime.agentData.curBattle != null;
 
     final List<Widget> tools = [
       buildCompactButton(
-        onPressed: () async {
-          if (agent.user.lastRequestOptions?.success == false) {
-            final confirm = await SimpleConfirmDialog(
-              title: Text(S.current.warning),
-              content: Text("Last request not sent, still login?", style: TextStyle(color: Colors.red)),
-            ).showDialog(context);
-            if (confirm != true) return;
-          }
-          if (mounted) {
-            await SimpleConfirmDialog(title: const Text('Login'), onTapOk: _startLogin).showDialog(context);
-          }
-        },
-        text: 'login',
-      ),
-      buildCompactButton(
-        enabled: loggedIn && !inBattle,
+        enabled: !running && loggedIn && !inBattle,
         onPressed: () async {
           final buyCount = await ApSeedExchangeCountDialog(mstData: mstData).showDialog<int>(context);
           if (buyCount != null) {
@@ -2201,12 +2197,30 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
         )
       else
         buildCompactButton(
-          enabled: loggedIn,
+          enabled: loggedIn && !running,
           onPressed: () async {
             runtime.runTask(() => runtime.battle.battleSetupWithOptions(battleOption));
           },
           text: 'b.setup',
         ),
+      buildCompactButton(
+        enabled: !running && !inBattle,
+        onPressed: () async {
+          if (agent.user.lastRequestOptions?.success == false) {
+            final confirm = await SimpleConfirmDialog(
+              title: Text(S.current.warning),
+              content: Text("Last request not sent, still login?", style: TextStyle(color: Colors.red)),
+            ).showDialog(context);
+            if (confirm != true) return;
+          }
+          if (mounted) {
+            await SimpleConfirmDialog(title: const Text('Login'), onTapOk: _startLogin).showDialog(context);
+          }
+        },
+        text: 'login',
+        backgroundColor: Theme.of(context).colorScheme.primary,
+        foregroundColor: Theme.of(context).colorScheme.onPrimary,
+      ),
     ];
 
     final List<Widget> primary = [
@@ -2366,17 +2380,7 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
       },
     );
 
-    // The tool row only holds pre-battle actions, so it folds away while a task
-    // runs and leaves the control row next to the thumb.
-    return ValueListenableBuilder<bool>(
-      valueListenable: runtime.runningTask,
-      builder: (context, running, _) => AnimatedSize(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.bottomCenter,
-        child: FakerActionBar(groups: [if (!running) tools, primary], message: message),
-      ),
-    );
+    return FakerActionBar(groups: [tools, primary], message: message);
   }
 
   Future<void> _recoverAp() async {
@@ -2522,11 +2526,13 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
             final int pos = index + 1 + kSvtNumPerRow * row;
             final collection = mstData.userSvtCollection[mstData.userSvt[svtsMap[pos]?.userSvtId]?.svtId];
             final svt = db.gameData.servantsById[collection?.svtId];
-            if (collection == null || svt == null || svt.bondGrowth.length < collection.friendshipRank + 1) {
+            if (collection == null ||
+                svt == null ||
+                (!collection.isReachBondLimit && svt.bondGrowth.length <= collection.friendshipRank)) {
               return const Expanded(flex: 10, child: SizedBox.shrink());
             }
             final bondData = svt.getCurLvBondData(collection.friendshipRank, collection.friendship);
-            final bool reachBondLimit = bondData.next == 0;
+            final reachBondLimit = collection.isReachBondLimit;
 
             String bondText =
                 'Lv.${collection.friendshipRank}/${collection.maxFriendshipRank}'
@@ -2552,11 +2558,12 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
                     maxLines: bondText.count('\n') + 1,
                     style: reachBondLimit ? TextStyle(color: Theme.of(context).colorScheme.error) : null,
                   ),
-                  BondProgress(
-                    value: bondData.elapsed,
+                  LevelProgressBar(
+                    elapsed: bondData.elapsed,
                     total: bondData.total,
-                    padding: EdgeInsets.symmetric(horizontal: 4),
+                    atLimit: reachBondLimit,
                     minHeight: 4,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
                   ),
                 ],
               ),
@@ -2569,7 +2576,7 @@ class _FakeGrandOrderState extends State<FakeGrandOrder> with FakerRuntimeStateM
         Center(
           child: Container(
             margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 16),
-            constraints: const BoxConstraints(maxWidth: 80 * kSvtNumPerRow + 64),
+            constraints: const BoxConstraints(maxWidth: FormationCard.kContentWidth),
             child: bondDetail,
           ),
         ),

@@ -10,6 +10,8 @@ import 'package:chaldea/utils/utils.dart';
 import 'package:chaldea/widgets/widgets.dart';
 
 import '../../battle/formation/formation_card.dart';
+import '../../common/builders.dart';
+import '../bond_rules.dart';
 import 'solver.dart';
 
 /// The card grid shared by the two solver exclusion lists.
@@ -32,35 +34,19 @@ class BondExcludedCards extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sorted = ids.toList()..sort();
-    return AddRemoveList<int>(
-      title: Text(title),
-      // subtitle: sorted.isEmpty ? 'No cards excluded' : '${sorted.length} excluded · long press a card to remove',
-      items: sorted,
-      onAdd: onAdd,
-      onRemove: onRemove,
-      itemBuilder: _card,
-    );
+    return AddRemoveList<int>(title: Text(title), items: sorted, onAdd: onAdd, onRemove: onRemove, itemBuilder: _card);
   }
 
-  Widget _card(BuildContext context, int id, AddRemoveHandle handle) {
+  Widget _card(BuildContext context, int id) {
     final card = servant ? db.gameData.servantsById[id] : db.gameData.craftEssencesById[id];
-    final name = card?.lName.l ?? '#$id';
-    return Semantics(
-      label: '$name, ${S.current.long_press_to_remove}',
-      child: InkWell(
-        onTap: card?.routeTo,
-        onLongPress: handle.longPress,
-        child:
-            card?.iconBuilder(context: context, width: 42) ??
-            GameCardMixin.cardIconBuilder(
-              context: context,
-              icon: servant ? Atlas.common.unknownEnemyIcon : Atlas.common.emptyCeIcon,
-              width: 42,
-              aspectRatio: 132 / 144,
-              text: '#$id',
-            ),
-      ),
-    );
+    return card?.iconBuilder(context: context, width: 42) ??
+        GameCardMixin.cardIconBuilder(
+          context: context,
+          icon: servant ? Atlas.common.unknownEnemyIcon : Atlas.common.emptyCeIcon,
+          width: 42,
+          aspectRatio: 132 / 144,
+          text: '#$id',
+        );
   }
 }
 
@@ -76,22 +62,20 @@ enum BondSolverRunState {
   bool get isRunning => this == preparing || this == searching;
 
   String conclusion(BondSolverResult? result) {
-    if (result?.provenOptimal != true) return 'Maximum not proven';
-    return result!.best == null ? 'No feasible team' : 'Maximum proven';
+    if (result?.provenOptimal != true) return S.current.bond_solver_maximum_not_proven;
+    return result!.best == null ? S.current.bond_solver_no_feasible_team : S.current.bond_solver_maximum_proven;
   }
 
   String describe(BondSolverResult? result) => switch (this) {
-    idle => 'Not started',
-    preparing => 'Preparing…',
-    searching =>
-      result?.provenOptimal != true
-          ? 'Searching…'
-          : result!.best == null
-          ? 'No feasible team · Finishing…'
-          : 'Maximum proven · Collecting candidates…',
-    completed => result?.provenOptimal == true ? 'Completed · ${conclusion(result)}' : 'Ended · Maximum not proven',
-    cancelled => 'Cancelled · ${conclusion(result)}',
-    failed => 'Failed · ${conclusion(result)}',
+    idle => S.current.not_started,
+    preparing => '${S.current.search}…',
+    searching => result?.provenOptimal == true ? conclusion(result) : '${S.current.search}…',
+    completed =>
+      result?.provenOptimal == true
+          ? '${S.current.completed} · ${conclusion(result)}'
+          : '${S.current.ended} · ${conclusion(result)}',
+    cancelled => '${S.current.cancelled} · ${conclusion(result)}',
+    failed => S.current.failed,
   };
 }
 
@@ -120,6 +104,7 @@ class BondSolverResultsTab extends StatelessWidget {
   final BondSolverResult? solved;
   final BattleTeamSetup formation;
   final FormationBondOption option;
+  final int teapotTimes;
   final QuestPhase? quest;
   final BondSolverRunState runState;
 
@@ -133,6 +118,7 @@ class BondSolverResultsTab extends StatelessWidget {
     required this.solved,
     required this.formation,
     required this.option,
+    required this.teapotTimes,
     required this.quest,
     required this.runState,
     required this.error,
@@ -146,29 +132,27 @@ class BondSolverResultsTab extends StatelessWidget {
     final teams = result == null || best == null
         ? const <BondSolvedTeam>[]
         : (result.candidates.isEmpty ? [best] : result.candidates);
+    final showDiagnostics = solving || result != null;
+    final leadingItems = showDiagnostics ? 1 : 0;
     return Column(
       children: [
-        _summary(context, result),
+        _summary(context, result, teams.length),
         Expanded(
-          child: teams.isEmpty
-              ? ListView(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  children: [_emptyState(context, result), if (result != null) _diagnostics(result)],
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  itemCount: teams.length + (result == null ? 0 : 1),
-                  itemBuilder: (context, index) {
-                    if (index == teams.length) return _diagnostics(result!);
-                    return _candidateCard(context, result!, teams, index);
-                  },
-                ),
+          child: ListView.builder(
+            padding: const EdgeInsets.only(bottom: 12),
+            itemCount: leadingItems + (teams.isEmpty ? 1 : teams.length),
+            itemBuilder: (context, index) {
+              if (showDiagnostics && index == 0) return _diagnostics(result);
+              if (teams.isEmpty) return _emptyState(context, result);
+              return _candidateCard(context, result!, teams, index - leadingItems);
+            },
+          ),
         ),
       ],
     );
   }
 
-  Widget _summary(BuildContext context, BondSolverResult? result) {
+  Widget _summary(BuildContext context, BondSolverResult? result, int teamCount) {
     final best = result?.best;
     final colorScheme = Theme.of(context).colorScheme;
     final statusIcon = switch (runState) {
@@ -183,6 +167,10 @@ class BondSolverResultsTab extends StatelessWidget {
             : Icons.info_outline,
     };
     final failed = runState == BondSolverRunState.failed;
+    final statusText = failed && error != null ? '${S.current.failed} · $error' : status;
+    final countText = runState == BondSolverRunState.idle ? null : '$teamCount ${S.current.team}';
+    final statusStyle = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: failed ? colorScheme.error : colorScheme.onSurfaceVariant);
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Column(
@@ -199,7 +187,7 @@ class BondSolverResultsTab extends StatelessWidget {
               children: [
                 Text('Highest', style: Theme.of(context).textTheme.labelSmall),
                 Text(
-                  best == null ? '—' : _formatBond(best.totalBond * option.teapotTimes),
+                  best == null ? '—' : _formatBond(best.totalBond * teapotTimes),
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(color: colorScheme.primary),
                 ),
               ],
@@ -214,7 +202,7 @@ class BondSolverResultsTab extends StatelessWidget {
                 Expanded(
                   child: Semantics(
                     button: true,
-                    label: status,
+                    label: countText == null ? statusText : '$countText, $statusText',
                     hint: S.current.details,
                     child: Tooltip(
                       message: S.current.details,
@@ -223,12 +211,18 @@ class BondSolverResultsTab extends StatelessWidget {
                         onTap: () => _showStatusDetails(context),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Text(
-                            status,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: failed ? colorScheme.error : colorScheme.onSurfaceVariant),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          child: Row(
+                            children: [
+                              if (countText != null) Text('$countText · ', style: statusStyle),
+                              Flexible(
+                                child: Text(
+                                  statusText,
+                                  style: statusStyle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -242,6 +236,7 @@ class BondSolverResultsTab extends StatelessWidget {
               ],
             ),
           ),
+          if (result != null) _candidatePools(context, result),
           if (solving) const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: _DiscreteSearchIndicator()),
         ],
       ),
@@ -252,21 +247,28 @@ class BondSolverResultsTab extends StatelessWidget {
     final baseBond = quest?.bond;
     if (baseBond == null) return '${S.current.base_bond} —';
     final baseText = _formatBond(baseBond);
-    if (option.teapotTimes <= 1) return '${S.current.base_bond} $baseText';
-    final adjustedBase = _formatBond(baseBond * option.teapotTimes);
-    return '${S.current.base_bond} $baseText × ${option.teapotTimes} = $adjustedBase';
+    if (teapotTimes <= 1) return '${S.current.base_bond} $baseText';
+    final adjustedBase = _formatBond(baseBond * teapotTimes);
+    return '${S.current.base_bond} $baseText × $teapotTimes = $adjustedBase';
   }
 
   String _formatBond(int value) => value.format(compact: false, groupSeparator: ',');
 
-  String get _candidateCoverage =>
-      'Up to ${option.maxCandidateTeams.clamp(1, 200)} candidate teams are retained. '
-      'Feasible or equal-score teams may be omitted. '
-      'The maximum proof applies only to the highest score under the selected settings; '
-      'lower-score candidates are not globally ranked.';
+  String? _bondMultiplier(int totalBond, int baseBond) =>
+      baseBond > 0 ? '(×${(totalBond / baseBond).toStringAsFixed(2)})' : null;
+
+  TextSpan _bondMultiplierSpan(BuildContext context, String text) {
+    final theme = Theme.of(context);
+    return TextSpan(
+      text: text,
+      style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+    );
+  }
+
+  String get _resultsHelp => S.current.bond_solver_results_help;
 
   void _showStatusDetails(BuildContext context) {
-    final message = [status, ?error, if (solved != null) _candidateCoverage].join('\n\n');
+    final message = [status, ?error, if (solved != null) _resultsHelp].join('\n\n');
     SimpleConfirmDialog(
       title: Text(S.current.search),
       content: SelectableText(message),
@@ -277,16 +279,8 @@ class BondSolverResultsTab extends StatelessWidget {
   }
 
   Widget _emptyState(BuildContext context, BondSolverResult? result) {
-    final message = result?.provenOptimal == true && result?.best == null
-        ? 'No feasible team under the current settings'
-        : switch (runState) {
-            BondSolverRunState.idle => 'Solve to collect candidate teams',
-            BondSolverRunState.preparing => 'Candidate teams will appear here',
-            BondSolverRunState.searching => 'No candidate teams yet',
-            BondSolverRunState.cancelled => 'No team found before cancellation',
-            BondSolverRunState.failed => 'No team available. Open search details for the error.',
-            BondSolverRunState.completed => 'No team found before the search ended',
-          };
+    if (result?.provenOptimal != true || result?.best != null) return const SizedBox.shrink();
+    final message = S.current.bond_solver_no_feasible_team;
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Center(
@@ -303,10 +297,19 @@ class BondSolverResultsTab extends StatelessWidget {
   }
 
   Widget _candidateCard(BuildContext context, BondSolverResult result, List<BondSolvedTeam> teams, int teamIndex) {
-    final team = teams[teamIndex];
+    final team = teams[teamIndex].previewTeam;
     final quest = this.quest;
     if (quest == null) return const SizedBox.shrink();
-    final score = team.totalBond * option.teapotTimes;
+    final score = team.totalBond * teapotTimes;
+    final ownSlots = option.maxServants.clamp(1, 6) - team.slots.where((slot) => slot.isSupport).length;
+    final teamBaseBond = quest.bond * ownSlots;
+    final multiplier = _bondMultiplier(score, teamBaseBond);
+    final title = Text.rich(
+      TextSpan(
+        text: '${S.current.team} ${teamIndex + 1}: $score',
+        children: [if (multiplier != null) _bondMultiplierSpan(context, ' $multiplier')],
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -314,7 +317,7 @@ class BondSolverResultsTab extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Text(
-              '$score ${S.current.bond} · score group',
+              '$score ${S.current.bond}',
               style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary),
             ),
           ),
@@ -325,14 +328,34 @@ class BondSolverResultsTab extends StatelessWidget {
             children: [
               ListTile(
                 dense: true,
-                title: Text('Team ${teamIndex + 1}: $score'),
+                title: multiplier == null
+                    ? title
+                    : Tooltip(
+                        message:
+                            '${S.current.base_bond} ${_formatBond(quest.bond)} × $ownSlots'
+                            ' = ${_formatBond(teamBaseBond)}',
+                        child: title,
+                      ),
                 trailing: Text(
                   'COST ${team.totalCost}/${result.maxCost}',
                   style: Theme.of(context).textTheme.labelLarge,
                 ),
               ),
-              FormationCard(formation: _previewFormation(team), questPhase: quest),
-              Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 4), child: _bondValues(context, team)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  children: [
+                    FormationCard(
+                      formation: _previewFormation(team),
+                      questPhase: quest,
+                      showMysticCode: false,
+                      svtInfoBuilder: (_) => null,
+                      ceInfoBuilder: (_, _) => null,
+                    ),
+                    Padding(padding: const EdgeInsets.only(bottom: 4), child: _bondValues(context, team)),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -341,7 +364,7 @@ class BondSolverResultsTab extends StatelessWidget {
   }
 
   BattleTeamFormation _previewFormation(BondSolvedTeam team) {
-    final applied = team.applyTo(formation, FormationBondOption.fromJson(option.toJson()));
+    final applied = team.applyTo(formation, option.copy());
     final preview = applied.toFormationData();
     for (final slot in team.slots) {
       if (!slot.isSupport) continue;
@@ -354,72 +377,99 @@ class BondSolverResultsTab extends StatelessWidget {
 
   Widget _bondValues(BuildContext context, BondSolvedTeam team) {
     final byPosition = {for (final slot in team.slots) slot.position: slot};
-    final base = (quest?.bond ?? 0) * option.teapotTimes;
+    final base = (quest?.bond ?? 0) * teapotTimes;
     final deltaGroup = AutoSizeGroup();
     final totalGroup = AutoSizeGroup();
     return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (var p = 0; p < 6; p++)
-          Expanded(
+          Flexible(
             flex: 10,
-            child: Builder(
-              builder: (context) {
-                final slot = byPosition[p];
-                if (slot == null || slot.isSupport || slot.servantId == null) {
-                  return Center(child: Text('–', style: Theme.of(context).textTheme.bodySmall));
-                }
-                final requirement = _ascensionRequirement(team, slot);
-                final total = slot.bond * option.teapotTimes;
-                final delta = total == 0 ? 0 : total - base;
-                return InkWell(
-                  onTap: () => _showTraitBondCes(context, team, slot),
-                  borderRadius: BorderRadius.circular(4),
-                  child: Container(
-                    decoration: requirement.restricted
-                        ? BoxDecoration(
-                            border: Border(bottom: BorderSide(color: Theme.of(context).colorScheme.error, width: 1.5)),
-                          )
-                        : null,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AutoSizeText(
-                          delta >= 0 ? '+$delta' : '$delta',
-                          group: deltaGroup,
-                          maxLines: 1,
-                          minFontSize: 8,
-                          style: Theme.of(context).textTheme.labelSmall,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: FormationCard.kCardWidth),
+              child: SizedBox(
+                width: double.infinity,
+                child: Builder(
+                  builder: (context) {
+                    final slot = byPosition[p];
+                    if (slot == null || slot.isSupport || slot.servantId == null) {
+                      return Center(child: Text('–', style: Theme.of(context).textTheme.bodySmall));
+                    }
+                    final requirement = _ascensionRequirement(team, slot);
+                    final total = slot.bond * teapotTimes;
+                    final delta = total == 0 ? 0 : total - base;
+                    return InkWell(
+                      onTap: () => _showBondDetails(context, team, slot),
+                      borderRadius: BorderRadius.circular(4),
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        decoration: requirement.restricted
+                            ? BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(color: Theme.of(context).colorScheme.error, width: 1.5),
+                                ),
+                              )
+                            : null,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AutoSizeText(
+                              delta >= 0 ? '+$delta' : '$delta',
+                              group: deltaGroup,
+                              maxLines: 1,
+                              minFontSize: 8,
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                            AutoSizeText(
+                              '$total',
+                              group: totalGroup,
+                              maxLines: 1,
+                              minFontSize: 9,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
                         ),
-                        AutoSizeText(
-                          '$total',
-                          group: totalGroup,
-                          maxLines: 1,
-                          minFontSize: 9,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+                      ),
+                    );
+                  },
+                ),
+              ),
             ),
           ),
-        const Expanded(flex: 8, child: SizedBox.shrink()),
       ],
     );
   }
 
-  Future<void> _showTraitBondCes(BuildContext context, BondSolvedTeam team, BondSolvedSlot target) async {
+  Future<void> _showBondDetails(BuildContext context, BondSolvedTeam team, BondSolvedSlot target) async {
     final quest = this.quest;
     if (quest == null) return;
-    final bonuses = team.traitCeBonusesFor(target, quest, option);
+    final totalBond = target.bond * teapotTimes;
+    final multiplier = _bondMultiplier(totalBond, quest.bond);
+    final details = FormationBondSolver.recipientDetails(
+      team: team,
+      target: target,
+      option: option,
+      quest: quest,
+      formation: formation,
+    );
     final requirement = _ascensionRequirement(team, target);
     final targetSvt = db.gameData.servantsById[target.servantId] ?? db.gameData.entities[target.servantId];
+    final status = !target.isSupport && targetSvt is Servant ? targetSvt.status : null;
+    final formSvt = (target.fixedServant ? formation.svts[target.position].dispSvt : null) ?? targetSvt;
+    String limitName(int limit) {
+      final name = formSvt is Servant ? formSvt.getLimitName(limit) : '$limit';
+      if (limit < 0 || limit > 4) return name;
+      final stage = Servant.limitCountToDispLimitCount(limit);
+      return '$name (${S.current.ascension_stage_short} $stage)';
+    }
+
     await router.showDialog<void>(
       context: context,
       builder: (context) => SimpleConfirmDialog(
         showCancel: false,
+        scrollable: true,
         title: Text.rich(
           TextSpan(
             children: [
@@ -438,45 +488,35 @@ class BondSolverResultsTab extends StatelessWidget {
           child: Column(
             mainAxisSize: .min,
             children: [
+              if (status?.favorite == true)
+                _bondDetailRow('${S.current.bond} Lv.', '${status!.bond}/${status.cur.bondLimit}'),
+              _bondDetailRow(S.current.base_bond, _formatBond(quest.bond)),
+              _bondDetailRow(
+                '${S.current.total} ${S.current.bond}',
+                _formatBond(totalBond),
+                amountSuffix: multiplier == null ? null : _bondMultiplierSpan(context, '\n$multiplier'),
+              ),
+              kDefaultDivider,
               if (requirement.restricted)
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   title: Text(S.current.ascension),
-                  subtitle: Text(
-                    requirement.allowed
-                        .map((limit) => targetSvt is Servant ? targetSvt.getLimitName(limit) : '$limit')
-                        .join(' / '),
-                  ),
+                  subtitle: Text(requirement.allowed.map(limitName).join(' / ')),
                 ),
-              if (bonuses.isEmpty) const Text('—'),
-              ...bonuses.map((bonus) {
-                final ce = db.gameData.craftEssencesById[bonus.ce.id];
-                final wearer = team.slots.firstWhere((slot) => slot.position == bonus.wearerPosition);
-                final effects = <String>[
-                  if (bonus.rate != 0) bonus.rate.format(percent: true, base: 10),
-                  if (bonus.value != 0) '+${bonus.value}',
-                ];
-                final traitSummary = bonus.targetTraitGroups
-                    .map((group) => group.map((trait) => Transl.traitName(trait)).join(' & '))
-                    .join(' / ');
-                return ListTile(
+              if (requirement.unreleasedCostumes.isNotEmpty)
+                ListTile(
                   dense: true,
-                  contentPadding: .zero,
-                  leading: ce?.iconBuilder(context: context, width: 40, jumpToDetail: false),
-                  title: Text(ce?.lName.l ?? '#${bonus.ce.id}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(
-                    [
-                      '#${bonus.wearerPosition + 1}${wearer.isSupport ? ' · ${S.current.support_servant}' : ''}',
-                      if (traitSummary.isNotEmpty) traitSummary,
-                    ].join('\n'),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: Text(effects.join(' · ')),
-                  onTap: ce?.routeTo,
-                );
-              }),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(S.current.bond_excluded_unreleased_costumes),
+                  subtitle: Text(requirement.unreleasedCostumes.map(limitName).join(' / ')),
+                ),
+              if (details?.atBondLimit == true)
+                _bondDetailRow(S.current.bond_limit, 'Lv.MAX')
+              else if (details != null) ...[
+                ..._bonusRows(context, team, details),
+                if (teapotTimes > 1) _bondDetailRow(Transl.itemNames('星見のティーポット').l, '×$teapotTimes'),
+              ],
             ],
           ),
         ),
@@ -484,34 +524,217 @@ class BondSolverResultsTab extends StatelessWidget {
     );
   }
 
-  Widget _diagnostics(BondSolverResult solved) {
-    final combinations = solved.possibleCombinations;
-    return SimpleAccordion(
-      headerBuilder: (context, expanded) => ListTile(
-        dense: true,
-        title: const Text('Search details'),
-        subtitle: Text(
-          combinations == null
-              ? '${solved.visitedNodes} nodes visited · total unknown'
-              : '${solved.visitedNodes}/$combinations CE combinations evaluated',
+  Iterable<Widget> _bonusRows(BuildContext context, BondSolvedTeam team, BondRecipientDetails details) sync* {
+    final frontlineBonuses = [
+      if (details.frontlineRate != 0) (S.current.team_starting_member, details.frontlineRate),
+      if (details.supportFrontlineRate != 0)
+        ('${S.current.team_starting_member} · ${S.current.support_servant}', details.supportFrontlineRate),
+    ];
+    if (frontlineBonuses.isNotEmpty) {
+      yield _bondDetailRow(
+        frontlineBonuses.map((bonus) => bonus.$1).join('\n'),
+        frontlineBonuses.map((bonus) => _bonusText(bonus.$2, 0)).join('\n'),
+      );
+    }
+    for (final bonus in details.craftEssences) {
+      final ce = db.gameData.craftEssencesById[bonus.ce.id];
+      final wearer = team.slots.firstWhere((slot) => slot.position == bonus.wearerPosition);
+      final traitSummary = bonus.targetTraitGroups
+          .map((group) => group.map((trait) => Transl.traitName(trait)).join(' & '))
+          .join(' / ');
+      final title = [
+        '#${bonus.wearerPosition + 1}',
+        if (wearer.isSupport) S.current.support_servant,
+        ce?.lName.l ?? '#${bonus.ce.id}',
+      ].join(' · ');
+      yield _bondDetailRow(
+        title,
+        _bonusText(bonus.rate, bonus.value),
+        maxTitleLines: 1,
+        leading: ce?.iconBuilder(context: context, width: 40, jumpToDetail: false),
+        subtitle: traitSummary.isEmpty ? null : traitSummary,
+        onTap: ce?.routeTo,
+      );
+    }
+    for (final bonus in details.eventSkills) {
+      yield _bondDetailRow(
+        bonus.skill.lName.l,
+        _bonusText(bonus.rate, bonus.value),
+        subtitle: S.current.event_skill,
+        onTap: () => router.push(url: Routes.skillI(bonus.skill.id)),
+      );
+    }
+    for (final bonus in details.campaigns) {
+      yield _bondDetailRow(
+        bonus.event.lShortName.l,
+        _bonusText(bonus.rate, 0),
+        subtitle: S.current.event_campaign,
+        onTap: bonus.event.routeTo,
+      );
+    }
+    if (details.customRate != 0 || details.customValue != 0) {
+      yield _bondDetailRow(S.current.general_custom, _bonusText(details.customRate, details.customValue));
+    }
+    for (final source in details.bond15Sources) {
+      final servant = db.gameData.servantsById[source.servantId];
+      yield _bondDetailRow(
+        '${S.current.bond} Lv. 15',
+        _bonusText(kBond15BonusRate, 0),
+        subtitle: '#${source.position + 1} · ${servant?.lName.l ?? source.servantId}',
+      );
+    }
+    final cap = ConstData.constants.maxFriendShipUpRatio;
+    final uncappedRate = details.uncappedRate;
+    if (uncappedRate > cap) {
+      yield _bondDetailRow(S.current.bond_bonus, '${_bonusText(uncappedRate, 0)} → ${_bonusText(cap, 0)}');
+    }
+  }
+
+  String _bonusText(int rate, int value) => [
+    if (rate != 0) '${rate > 0 ? '+' : ''}${rate.format(percent: true, base: 10)}',
+    if (value != 0) '${value > 0 ? '+' : ''}${_formatBond(value)}',
+  ].join(' · ');
+
+  Widget _bondDetailRow(
+    String title,
+    String amount, {
+    int maxTitleLines = 2,
+    TextSpan? amountSuffix,
+    String? subtitle,
+    Widget? leading,
+    VoidCallback? onTap,
+  }) => ListTile(
+    dense: true,
+    contentPadding: EdgeInsets.zero,
+    leading: leading,
+    title: Text(title, maxLines: maxTitleLines, overflow: TextOverflow.ellipsis),
+    subtitle: subtitle == null ? null : Text(subtitle, maxLines: 3, overflow: TextOverflow.ellipsis),
+    trailing: Text.rich(
+      TextSpan(text: amount, children: [?amountSuffix]),
+      textAlign: TextAlign.end,
+    ),
+    onTap: onTap,
+  );
+
+  /// How much the search was allowed to draw from. A null id list means that
+  /// pool was never built — the team had no free slot for it — so the whole
+  /// row collapses rather than reporting a misleading zero.
+  Widget _candidatePools(BuildContext context, BondSolverResult result) {
+    final svtIds = result.candidateSvtIds;
+    final ces = result.candidateCes;
+    if (svtIds == null && ces == null) return const SizedBox.shrink();
+    final colorScheme = Theme.of(context).colorScheme;
+    final style = Theme.of(context).textTheme.bodySmall;
+    Widget label(IconData icon, String text, {Color? color, bool tappable = false}) => Row(
+      mainAxisSize: .min,
+      children: [
+        Icon(icon, size: 16, color: color ?? colorScheme.onSurfaceVariant),
+        const SizedBox(width: 6),
+        Text(
+          text,
+          style: style?.copyWith(color: color, decoration: tappable ? TextDecoration.underline : null),
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 16,
+        runSpacing: 4,
+        children: [
+          if (svtIds != null) label(Icons.person_outline, '${S.current.servant} ${svtIds.length}'),
+          if (ces != null)
+            InkWell(
+              onTap: () => _showCandidateCes(context, ces),
+              child: label(
+                Icons.style_outlined,
+                '${S.current.craft_essence} ${ces.traitRestricted.length}+',
+                color: colorScheme.primary,
+                tappable: true,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showCandidateCes(BuildContext context, BondCandidateCes ces) async {
+    final groups = [
+      ('Trait-restricted', ces.traitRestricted, null),
+      ('Limited repeats', ces.limited, null),
+      ('Unlimited repeats', ces.repeatable, '∞'),
+    ];
+    final sections = [
+      for (final (title, ids, badge) in groups)
+        if (ids.isNotEmpty) (title, [for (final id in ids) ?db.gameData.craftEssencesById[id]], badge),
+    ];
+    await router.showDialog<void>(
+      context: context,
+      builder: (context) => SimpleConfirmDialog(
+        showCancel: false,
+        title: Text(S.current.craft_essence),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: sections.isEmpty
+              ? const Text('—')
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 320),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 8,
+                      children: [
+                        for (final (title, cards, badge) in sections) ...[
+                          Text(title, style: Theme.of(context).textTheme.titleSmall),
+                          SharedBuilder.grid<CraftEssence>(
+                            context: context,
+                            items: cards,
+                            builder: (context, ce) => ce.iconBuilder(context: context, width: 42, text: badge),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
         ),
       ),
+    );
+  }
+
+  Widget _diagnostics(BondSolverResult? solved) {
+    final combinations = solved?.possibleCombinations;
+    final visited = solved?.visitedNodes.formatSep();
+    final method = solved == null ? '—' : (solved.isCeFirst ? 'CE-first search' : 'General search');
+    final evaluated = switch (solved?.isCeFirst) {
+      null => '—',
+      false => '$visited nodes',
+      true => combinations == null ? '$visited CE combinations' : '$visited/$combinations CE combinations',
+    };
+    final elapsed = switch (solved?.elapsedMilliseconds) {
+      null => '—',
+      final ms when ms < 1000 => '$ms ms',
+      final ms when ms < 60000 => '${(ms / 1000).toStringAsFixed(3)} s',
+      final ms => '${ms ~/ 60000} m ${ms ~/ 1000 % 60} s',
+    };
+    return SimpleAccordion(
+      headerBuilder: (context, expanded) => const ListTile(dense: true, title: Text('Search details')),
       contentBuilder: (context) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          ListTile(dense: true, title: const Text('Method'), trailing: Text(method)),
+          ListTile(dense: true, title: const Text('Evaluated'), trailing: Text(evaluated)),
+          ListTile(dense: true, title: const Text('Elapsed'), trailing: Text(elapsed)),
           ListTile(
             dense: true,
-            title: const Text('Method'),
-            trailing: Text(combinations == null ? 'General search' : 'CE-first search'),
+            title: const Text('Candidate choices'),
+            trailing: Text(solved?.itemCount.toString() ?? '—'),
           ),
-          ListTile(
-            dense: true,
-            title: const Text('Last reported time'),
-            trailing: Text('${solved.elapsedMilliseconds} ms'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Text(_resultsHelp, style: Theme.of(context).textTheme.bodySmall),
           ),
-          ListTile(dense: true, title: const Text('Candidate items'), trailing: Text('${solved.itemCount}')),
-          ListTile(dense: true, title: const Text('Search conclusion'), trailing: Text(runState.conclusion(solved))),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Text(_candidateCoverage)),
         ],
       ),
     );

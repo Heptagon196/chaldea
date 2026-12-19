@@ -1,21 +1,29 @@
+import 'dart:convert';
 import 'dart:math';
 import 'dart:ui';
+
+import 'package:flutter/foundation.dart';
 
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:chaldea/app/app.dart';
+import 'package:chaldea/app/modules/common/web_page.dart';
 import 'package:chaldea/app/modules/quest/quest_list.dart';
 import 'package:chaldea/generated/l10n.dart';
 import 'package:chaldea/models/gamedata/mst_data.dart';
 import 'package:chaldea/models/models.dart';
 import 'package:chaldea/packages/app_info.dart';
+import 'package:chaldea/packages/file_plus/file_plus.dart';
 import 'package:chaldea/packages/language.dart';
 import 'package:chaldea/packages/logger.dart';
+import 'package:chaldea/packages/platform/platform.dart';
 import 'package:chaldea/utils/utils.dart';
+import 'package:chaldea/widgets/modern/info_banner.dart';
 import 'package:chaldea/widgets/screenshot.dart';
 import 'package:chaldea/widgets/widgets.dart';
 
@@ -23,6 +31,13 @@ import '../bond_detail_page.dart';
 import '../quest_farming.dart';
 import 'details.dart';
 import 'report_data.dart';
+import 'report_grand_support.dart';
+import 'report_grand_support_board.dart';
+import 'report_share_codec.dart';
+import 'report_view_data.dart';
+import 'report_web_assets.dart';
+import 'report_web_capture.dart';
+import 'report_web_preview.dart';
 import 'settings.dart';
 
 const _greyColor = Color(0xFFBDBDBD); // Colors.grey.shade400;
@@ -31,19 +46,36 @@ class FgoAnnualReportPage extends StatefulWidget {
   final MasterDataManager mstData;
   final Region? region;
   final DateTime? serverTime;
+  final bool web;
+  final bool showClassicGrandSupport;
 
-  const FgoAnnualReportPage({super.key, required this.mstData, required this.region, this.serverTime});
+  const FgoAnnualReportPage({
+    super.key,
+    required this.mstData,
+    required this.region,
+    this.serverTime,
+    this.web = false,
+    this.showClassicGrandSupport = false,
+  });
+
+  static bool get supportsWebReport => PlatformU.isMobile || PlatformU.isMacOS || PlatformU.isWindows;
 
   @override
   State<FgoAnnualReportPage> createState() => _FgoAnnualReportPageState();
 }
 
 class _FgoAnnualReportPageState extends State<FgoAnnualReportPage> {
+  Region? _region;
   FgoAnnualReportData? _data;
+  String? _webHtml;
   bool loading = false;
   Object? loadError;
 
   final _screenshotController = ScreenshotController();
+  ValueNotifier<int?>? _webViewportWidth;
+
+  // Most reports produce URLs that exceed the share link length limit.
+  bool get _showWebShareLink => false;
 
   @override
   void initState() {
@@ -51,15 +83,35 @@ class _FgoAnnualReportPageState extends State<FgoAnnualReportPage> {
     loadData();
   }
 
+  @override
+  void dispose() {
+    _webViewportWidth?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openWindowsReport(String html) async {
+    final file = FilePlus(joinPaths(db.paths.tempDir, 'chaldea-report.html'));
+    try {
+      await file.writeAsString(html);
+      if (!mounted) return;
+      if (!await openFile(file.path)) EasyLoading.showError(S.current.error);
+    } catch (e, s) {
+      logger.e('open report in browser failed', e, s);
+      if (mounted) EasyLoading.showError(e.toString());
+    }
+  }
+
   Future<void> loadData({bool refresh = false}) async {
     if (loading) return;
     try {
-      Region? region = widget.region ?? _data?.region;
+      Region? region = widget.region ?? _region;
       loading = true;
       loadError = null;
       _data = null;
+      _webHtml = null;
       await null;
       if (mounted) setState(() {});
+      if (FgoAnnualReportData.blockingReasons(region).isNotEmpty) return;
       if (region == null) {
         if (!mounted) return;
         region = await router.showDialog<Region>(
@@ -80,12 +132,28 @@ class _FgoAnnualReportPageState extends State<FgoAnnualReportPage> {
         if (region == null) return;
       }
 
-      _data = await FgoAnnualReportData.parse(
+      _region = region;
+      if (FgoAnnualReportData.blockingReasons(region).isNotEmpty) return;
+      final data = await FgoAnnualReportData.parse(
         mstData: widget.mstData,
         region: region,
         serverTime: widget.serverTime,
         expireAfter: refresh ? Duration.zero : null,
       );
+      if (!mounted || FgoAnnualReportData.blockingReasons(region).isNotEmpty) return;
+      String? html;
+      if (widget.web) {
+        final proxy = HostsX.proxy;
+        html = await ReportWebPreview.asset.render(
+          ChaldeaReportViewData.fromReport(data).toJson(),
+          prefs: {if (!PlatformU.isWindows) 'layout': db.settings.display.chaldeaReportLayout},
+          atlasProxy: (api: proxy.atlasApi, assets: proxy.atlasAsset),
+        );
+      }
+      if (!mounted) return;
+      _data = data;
+      _webHtml = html;
+      if (PlatformU.isWindows && html != null) await _openWindowsReport(html);
     } catch (e, s) {
       loadError = e;
       logger.e('load report data failed', e, s);
@@ -106,7 +174,7 @@ class _FgoAnnualReportPageState extends State<FgoAnnualReportPage> {
 
   @override
   Widget build(BuildContext context) {
-    ThemeData themeData = AppTheme.dark();
+    ThemeData themeData = widget.web ? AppTheme.light() : AppTheme.dark();
     themeData = themeData.copyWith(
       tooltipTheme: themeData.tooltipTheme.copyWith(waitDuration: const Duration(milliseconds: 500)),
     );
@@ -114,6 +182,16 @@ class _FgoAnnualReportPageState extends State<FgoAnnualReportPage> {
       data: themeData,
       child: LayoutBuilder(
         builder: (context, constraints) {
+          final blockers = FgoAnnualReportData.blockingReasons(widget.region ?? _region);
+          if (blockers.isNotEmpty) {
+            return Scaffold(
+              appBar: AppBar(title: Text(S.current.chaldea_report_title), centerTitle: true),
+              body: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [InfoBanner(variant: .danger, text: blockers.join('\n\n'))],
+              ),
+            );
+          }
           final data = _data;
           List<Widget> errors = [];
           if (data == null) {
@@ -123,40 +201,75 @@ class _FgoAnnualReportPageState extends State<FgoAnnualReportPage> {
             if (loadError != null) errors.add(Text('${S.current.error}:\n$loadError'));
           }
           final w = constraints.maxWidth, h = constraints.maxHeight;
-          if (w > 700 || w < 200 || h < 400) {
-            errors.add(Text('${S.current.chaldea_report_window_size_warn}\nw=200~700,h≥400\n(w=$w,h=$h)'));
+          if (!widget.web && (w < 200 || h < 400)) {
+            errors.add(Text('${S.current.chaldea_report_window_size_warn}\nw≥200,h≥400\n(w=$w,h=$h)'));
           }
-          final dataVersion2 = db.runtimeData.upgradableDataVersion;
-          if (dataVersion2 != null && dataVersion2.timestamp > db.gameData.version.timestamp + 10 * kSecsPerDay) {
-            errors.add(Text('${S.current.settings_tab_name} -> ${S.current.gamedata} -> ${S.current.update_dataset}'));
-          }
-          if (data != null) {
-            if ((!db.settings.filters.spoilerRegion.isJP && db.settings.filters.spoilerRegion != data.region) ||
-                db.gameData.spoilerRegion?.isJP == false) {
-              errors.add(
-                Text(
-                  "${S.current.restart_to_apply_changes}: ${S.current.reset} "
-                  "${S.current.gamedata} -> ${S.current.delete_unreleased_card}=>${Region.jp.localName}",
-                ),
-              );
-            }
-            if (db.settings.filters.removeOldDataRegion != null || db.gameData.removeOldDataRegion != null) {
-              errors.add(
-                Text(
-                  '${S.current.restart_to_apply_changes}: ${S.current.reset} ${S.current.gamedata}-> Delete Old Data => NO',
-                ),
-              );
-            }
+
+          final actions = [
+            if (kDebugMode && FgoAnnualReportPage.supportsWebReport && data != null)
+              IconButton(
+                tooltip: '${S.current.copy} Web JSON (dev)',
+                onPressed: () => _copyWebReportJson(data),
+                icon: const Icon(Icons.data_object),
+              ),
+            IconButton(
+              tooltip: S.current.refresh,
+              onPressed: loading ? null : () => loadData(refresh: true),
+              icon: const Icon(Icons.refresh),
+            ),
+          ];
+          final html = _webHtml;
+          if (widget.web && !PlatformU.isWindows && html != null && errors.isEmpty) {
+            final tabletWidth = ReportWebActions.tabletViewportWidth;
+            final viewportWidth = _webViewportWidth ??= ValueNotifier(w < tabletWidth ? tabletWidth : null);
+            return WebViewPage.html(
+              key: ObjectKey(data),
+              html: html,
+              configureHtmlController: (controller) async {
+                controller.addJavaScriptChannel('ChaldeaReport', onMessageReceived: _onReportMessage);
+                ReportWebAssets(controller).attach();
+              },
+              title: S.current.chaldea_report_title,
+              darkMode: false,
+              actions: [
+                if (_showWebShareLink && data != null)
+                  IconButton(
+                    tooltip: S.current.chaldea_report_copy_web_link,
+                    onPressed: () => _copyWebReportLink(data),
+                    icon: const Icon(Icons.link),
+                  ),
+                ...actions,
+              ],
+              viewportWidth: viewportWidth,
+              htmlAction: (controller) => ReportWebActions(controller: controller, viewportWidth: viewportWidth),
+            );
           }
 
           Widget body;
           bool hasData = false;
-          if (errors.isEmpty && data != null) {
+          if (PlatformU.isWindows && html != null && errors.isEmpty) {
+            body = Center(
+              child: FilledButton.icon(
+                onPressed: loading ? null : () => _openWindowsReport(html),
+                icon: const Icon(Icons.open_in_browser),
+                label: Text(S.current.open_in_browser),
+              ),
+            );
+          } else if (!widget.web && errors.isEmpty && data != null) {
             hasData = true;
             body = SingleChildScrollView(
-              child: Screenshot(
-                controller: _screenshotController,
-                child: FgoAnnualReportRealPage(report: data),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1230),
+                  child: Screenshot(
+                    controller: _screenshotController,
+                    child: FgoAnnualReportRealPage(
+                      key: ObjectKey(data),
+                      report: data,
+                      showGrandSupport: widget.showClassicGrandSupport,
+                    ),
+                  ),
+                ),
               ),
             );
           } else {
@@ -169,14 +282,13 @@ class _FgoAnnualReportPageState extends State<FgoAnnualReportPage> {
               elevation: 0,
               centerTitle: true,
               actions: [
-                // if (data == null || data.errors.isNotEmpty)
-                IconButton(
-                  onPressed: () {
-                    loadData(refresh: true);
-                  },
-                  icon: Icon(Icons.refresh),
-                ),
-                IconButton(onPressed: hasData ? doScreenshot : null, icon: Icon(Icons.share)),
+                ...actions,
+                if (!widget.web)
+                  IconButton(
+                    tooltip: S.current.share,
+                    onPressed: hasData ? doScreenshot : null,
+                    icon: const Icon(Icons.share),
+                  ),
               ],
             ),
             body: body,
@@ -184,6 +296,52 @@ class _FgoAnnualReportPageState extends State<FgoAnnualReportPage> {
         },
       ),
     );
+  }
+
+  void _onReportMessage(JavaScriptMessage message) {
+    if (!mounted) return;
+    final Object? event;
+    try {
+      event = jsonDecode(message.message);
+    } on FormatException {
+      return;
+    }
+    if (event case {'type': 'layoutChanged', 'layout': final String layout}) {
+      if (!ReportWebPreview.layoutIds.contains(layout) || db.settings.display.chaldeaReportLayout == layout) return;
+      db.settings.display.chaldeaReportLayout = layout;
+      db.notifySettings();
+    }
+  }
+
+  Future<void> _copyWebReportLink(FgoAnnualReportData report) async {
+    final text = S.current;
+    final confirmed = await SimpleConfirmDialog(
+      title: Text(text.chaldea_report_copy_web_link),
+      content: Text(text.chaldea_report_web_link_notice),
+      confirmText: text.copy,
+    ).showDialog(context);
+    if (confirmed != true || !mounted || !identical(_data, report)) return;
+
+    try {
+      final uri = ChaldeaReportViewData.fromReport(report).shareUri();
+      await copyToClipboard(uri.toString(), toast: true);
+    } on ReportShareSizeException {
+      if (mounted) EasyLoading.showError(text.chaldea_report_web_link_too_long);
+    } catch (e, s) {
+      logger.e('copy web report link failed', e.runtimeType, s);
+      if (mounted) EasyLoading.showError(text.error);
+    }
+  }
+
+  Future<void> _copyWebReportJson(FgoAnnualReportData report) async {
+    try {
+      final data = ChaldeaReportViewData.fromReport(report);
+      final json = const JsonEncoder.withIndent('  ').convert(data.toJson());
+      await copyToClipboard(json, toast: true);
+    } catch (e, s) {
+      logger.e('copy web report JSON failed', e, s);
+      if (mounted) EasyLoading.showError(S.current.error);
+    }
   }
 
   Future<void> doScreenshot() async {
@@ -213,7 +371,9 @@ class _FgoAnnualReportPageState extends State<FgoAnnualReportPage> {
 
 class FgoAnnualReportRealPage extends StatefulWidget {
   final FgoAnnualReportData report;
-  const FgoAnnualReportRealPage({super.key, required this.report});
+  final bool showGrandSupport;
+
+  const FgoAnnualReportRealPage({super.key, required this.report, this.showGrandSupport = false});
 
   @override
   State<FgoAnnualReportRealPage> createState() => _FgoAnnualReportRealPageState();
@@ -222,6 +382,7 @@ class FgoAnnualReportRealPage extends StatefulWidget {
 class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
   late final report = widget.report;
   late final mstData = report.mstData;
+  late final grandSupports = ReportGrandSupport.fromData(report.grand);
 
   final options = ReportDisplayOptions();
 
@@ -275,18 +436,26 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _topTitle(),
-              ?_warningCard(report.errors),
-              _userInfoCard(),
-              ?_pushAndFavoriteSvts(),
-              _gachaLuck(),
-              _svtCollectionStats(),
-              _bondCeStats(),
-              _gachaTopPulls(true),
-              _gachaTopPulls(false),
-              _topQuestRun(),
-              _miscTile(),
-              _finalMessage(),
+              _standardWidth(_topTitle()),
+              _standardWidth(_userInfoCard()),
+              if (_warningCard(report.errors) case final warnings?) _standardWidth(warnings),
+              if (_pushAndFavoriteSvts() case final companions?) _standardWidth(companions),
+              if (report.hasSummonData) _standardWidth(_gachaLuck()),
+              _standardWidth(_svtCollectionStats()),
+              if (widget.showGrandSupport && grandSupports.isNotEmpty)
+                ReportGrandSupportBoard(
+                  slots: grandSupports,
+                  region: report.region,
+                  pushUserSvtId: report.userGame.pushUserSvtId,
+                ),
+              _standardWidth(_bondCeStats()),
+              if (report.hasSummonData) ...[
+                _standardWidth(_gachaTopPulls(true)),
+                _standardWidth(_gachaTopPulls(false)),
+              ],
+              _standardWidth(_topQuestRun()),
+              _standardWidth(_miscTile()),
+              _standardWidth(_finalMessage()),
             ],
           ),
         ),
@@ -294,29 +463,24 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
     );
   }
 
+  Widget _standardWidth(Widget child) => ConstrainedBox(constraints: const BoxConstraints(maxWidth: 668), child: child);
+
   Widget? _warningCard(List<ErrorDetail> errors) {
-    if (errors.isEmpty) return null;
-    return ReportCard(
-      header: Text(S.current.error),
-      color: Colors.red.withAlpha(100),
-      child: Column(
-        mainAxisSize: .min,
-        children: [
-          for (final error in errors)
-            ListTile(
-              dense: true,
-              minTileHeight: 24,
-              title: Text(
-                '$kULLeading ${error.message.toString()}',
-                maxLines: 3,
-                overflow: .ellipsis,
-                style: TextStyle(
-                  // color:
-                ),
-              ),
-            ),
-        ],
-      ),
+    final accuracy = <String>[];
+    final environment = <String>[];
+    for (final error in errors) {
+      if (error.type == .unknownGacha) continue;
+      final messages = error.type == .appVer || error.type == .gameData ? environment : accuracy;
+      messages.add(error.message);
+    }
+    if (accuracy.isEmpty && environment.isEmpty) return null;
+    return Column(
+      mainAxisSize: .min,
+      spacing: 8,
+      children: [
+        if (accuracy.isNotEmpty) InfoBanner(variant: .danger, text: accuracy.join('\n')),
+        if (environment.isNotEmpty) InfoBanner(variant: .info, text: environment.join('\n')),
+      ],
     );
   }
 
@@ -343,7 +507,7 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
 
     final equipUrl = options.getMasterEquipImageUrl();
 
-    final magusGrade = report.mstData.magusGrade?.icon;
+    final magusGrade = report.magusGrade?.icon;
 
     return ReportCard(
       onTap: () async {
@@ -523,15 +687,10 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
 
   Widget? _pushAndFavoriteSvts() {
     List<Widget> cards = [];
-    final shownUserSvts = {
-      ?report.mstData.getUserSvt(report.userGame.pushUserSvtId),
-      ?report.mstData.getUserSvt(report.userGame.favoriteUserSvtId),
-    };
-    for (final userSvt in shownUserSvts) {
+    for (final (svt: userSvt, :collection) in report.companions) {
       final isPush = report.userGame.pushUserSvtId == userSvt.id;
       final isFavorite = report.userGame.favoriteUserSvtId == userSvt.id;
       final svt = userSvt.dbSvt;
-      final collection = mstData.userSvtCollection[userSvt.svtId];
 
       final dispLimitCount = userSvt.transformVal == 1
           ? userSvt.dispLimitCount2 ?? userSvt.dispLimitCount
@@ -565,7 +724,7 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
         rarityIcon;
 
         // class icon
-        bool isGrand = mstData.userSvtGrand.any((e) => e.userSvtId == userSvt.id);
+        final isGrand = report.grand.hasServant(userSvt.id);
         int clsIconRarity = rarity;
         if (userSvt.exceedCount > 0) clsIconRarity = max(clsIconRarity, 5);
         // if (!isGrand && clsIconRarity > 3) clsIconRarity = 3;
@@ -727,7 +886,7 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
                 ],
               ),
             ),
-            if (shownUserSvts.length == 1)
+            if (report.companions.length == 1)
               Expanded(
                 child: Column(
                   crossAxisAlignment: .start,
@@ -1098,12 +1257,12 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
                 TextSpan(
                   children: [
                     TextSpan(
-                      text: '${report.summonSsrCount}',
+                      text: '${report.summonRateSsrCount}',
                       style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                       children: [if (gachaErrors.isNotEmpty) const TextSpan(text: '❓')],
                     ),
                     TextSpan(
-                      text: ' / ${report.summonPullCount} ${S.current.summon_pull_unit}',
+                      text: ' / ${report.summonRatePullCount} ${S.current.summon_pull_unit}',
                       style: TextStyle(color: _greyColor),
                     ),
                   ],
@@ -1122,7 +1281,7 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
                   TextSpan(
                     children: [
                       TextSpan(
-                        text: '+${report.luckyBagGachas.length}',
+                        text: '+${report.luckyBagCount}',
                         style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                         children: [if (gachaErrors.isNotEmpty) const TextSpan(text: '❓')],
                       ),
@@ -1168,17 +1327,7 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
         mainAxisSize: .min,
         children: [
           child,
-          for (final error in gachaErrors)
-            ListTile(
-              dense: true,
-              minTileHeight: 24,
-              title: Text(
-                '$kULLeading ${error.message.toString()}',
-                maxLines: 3,
-                overflow: .ellipsis,
-                style: TextStyle(color: Colors.red),
-              ),
-            ),
+          InfoBanner(variant: .warning, text: gachaErrors.map((error) => error.message).join('\n')),
         ],
       );
     }
@@ -1420,19 +1569,19 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
   Widget _miscTile() {
     // 圣晶石购入
     const largeFontSize = 18.0;
-    final usedGreatLanternCount = report.usedGreatLanternCount + 2;
-    final ownGreatLanternCount = mstData.getItemOrSvtNum(Items.greatLanternId) + 3;
+    final usedGreatLanternCount = report.usedGreatLanternCount;
+    final ownGreatLanternCount = report.ownedItemCount(Items.greatLanternId);
+    final ownLanternCount = report.ownedItemCount(Items.lanternId);
+    final ownGrailCount = report.ownedItemCount(Items.grailId);
+    final ownCrystalCount = report.ownedItemCount(Items.crystalId);
+    final ownSvtAnonymousCount = report.ownedItemCount(Items.svtAnonymousId);
     return ReportCard(
       padding: .symmetric(vertical: 16),
       child: Column(
         children: [
           ListTile(
             dense: true,
-            leading: db.getIconImage(
-              Items.lantern?.icon ?? "https://static.atlasacademy.io/JP/Items/1000.png",
-              width: 24,
-              height: 24,
-            ),
+            leading: db.getIconImage(Items.lantern?.icon ?? AssetURL.i.items(Items.lanternId), width: 24, height: 24),
             title: Text(Items.lantern?.lName.l ?? 'カルデアの夢火'),
             trailing: Text.rich(
               TextSpan(
@@ -1447,7 +1596,7 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
                       style: const TextStyle(fontWeight: FontWeight.normal),
                     ),
                   TextSpan(
-                    text: ' +${report.mstData.getItemOrSvtNum(Items.lanternId)}',
+                    text: ' +$ownLanternCount',
                     style: TextStyle(color: _greyColor),
                   ),
                   if (ownGreatLanternCount > 0)
@@ -1457,7 +1606,7 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
                     ),
                   TextSpan(
                     text:
-                        '  =${report.usedLanternCount + usedGreatLanternCount + report.mstData.getItemOrSvtNum(Items.lanternId) + ownGreatLanternCount} ',
+                        '  =${report.usedLanternCount + usedGreatLanternCount + ownLanternCount + ownGreatLanternCount} ',
                     style: TextStyle(color: _greyColor),
                   ),
                 ],
@@ -1467,11 +1616,34 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
             onTap: () {
               router.pushPage(
                 UserSvtFiltratedPage.collection(
-                  title: Text(Items.lantern?.lName.l ?? 'カルデアの夢火'),
+                  title: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 4,
+                    children: [
+                      Text(S.current.consumed),
+                      Tooltip(
+                        message: Items.lantern?.lName.l ?? 'カルデアの夢火',
+                        child: db.getIconImage(
+                          Items.lantern?.icon ?? AssetURL.i.items(Items.lanternId),
+                          width: 24,
+                          height: 24,
+                        ),
+                      ),
+                      const Text('/'),
+                      Tooltip(
+                        message: Items.greatLantern?.lName.l ?? 'カルデアの大夢火',
+                        child: db.getIconImage(
+                          Items.greatLantern?.icon ?? AssetURL.i.items(Items.greatLanternId),
+                          width: 24,
+                          height: 24,
+                        ),
+                      ),
+                    ],
+                  ),
                   userSvtCollections: report.usedLanternSvt,
                   getCollectionStatus: (collection) {
                     return [
-                      '+${collection.usedLanternCount}',
+                      '${collection.usedLanternCount} / ${collection.usedGreatLanternCount}',
                       '${collection.friendshipRank}/${collection.maxFriendshipRank}',
                     ].join('\n');
                   },
@@ -1481,11 +1653,7 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
           ),
           ListTile(
             dense: true,
-            leading: db.getIconImage(
-              Items.grail?.icon ?? "https://static.atlasacademy.io/JP/Items/7999.png",
-              width: 24,
-              height: 24,
-            ),
+            leading: db.getIconImage(Items.grail?.icon ?? AssetURL.i.items(Items.grailId), width: 24, height: 24),
             title: Text(Items.grail?.lName.l ?? '聖杯'),
             trailing: Text.rich(
               TextSpan(
@@ -1495,11 +1663,11 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
                   ),
                   TextSpan(
-                    text: ' +${report.mstData.getItemOrSvtNum(Items.grailId)} ',
+                    text: ' +$ownGrailCount ',
                     style: TextStyle(color: _greyColor),
                   ),
                   TextSpan(
-                    text: ' =${report.usedGrailCount + report.mstData.getItemOrSvtNum(Items.grailId)} ',
+                    text: ' =${report.usedGrailCount + ownGrailCount} ',
                     style: TextStyle(color: _greyColor),
                   ),
                 ],
@@ -1520,11 +1688,7 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
           ),
           ListTile(
             dense: true,
-            leading: db.getIconImage(
-              Items.crystal?.icon ?? "https://static.atlasacademy.io/JP/Items/6999.png",
-              width: 24,
-              height: 24,
-            ),
+            leading: db.getIconImage(Items.crystal?.icon ?? AssetURL.i.items(Items.crystalId), width: 24, height: 24),
             title: Text(Items.crystal?.lName.l ?? '伝承結晶'),
             trailing: Text.rich(
               TextSpan(
@@ -1542,11 +1706,11 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: largeFontSize),
                   ),
                   TextSpan(
-                    text: ' +${report.mstData.getItemOrSvtNum(Items.crystalId)} ',
+                    text: ' +$ownCrystalCount ',
                     style: TextStyle(color: _greyColor),
                   ),
                   TextSpan(
-                    text: ' =${report.usedCrystalCount + report.mstData.getItemOrSvtNum(Items.crystalId)} ',
+                    text: ' =${report.usedCrystalCount + ownCrystalCount} ',
                     style: TextStyle(color: _greyColor),
                   ),
                 ],
@@ -1557,7 +1721,7 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
           ListTile(
             dense: true,
             leading: db.getIconImage(
-              Items.svtAnonymous?.icon ?? "https://static.atlasacademy.io/JP/Items/17.png",
+              Items.svtAnonymous?.icon ?? AssetURL.i.items(Items.svtAnonymousId),
               width: 24,
               height: 24,
             ),
@@ -1574,12 +1738,11 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
                     ),
                   ),
                   TextSpan(
-                    text: ' ×10 +${report.mstData.getItemOrSvtNum(Items.svtAnonymousId)} ',
+                    text: ' ×10 +$ownSvtAnonymousCount ',
                     style: TextStyle(color: _greyColor),
                   ),
                   TextSpan(
-                    text:
-                        ' =${report.usedSvtAnonymousCount * 10 + report.mstData.getItemOrSvtNum(Items.svtAnonymousId)} ',
+                    text: ' =${report.usedSvtAnonymousCount * 10 + ownSvtAnonymousCount} ',
                     style: TextStyle(color: _greyColor),
                   ),
                 ],
@@ -1591,6 +1754,8 @@ class _FgoAnnualReportRealPageState extends State<FgoAnnualReportRealPage> {
               router.pushPage(UserShopAnonymousListPage(shops: report.svtAnonymousShops));
             },
           ),
+          if (report.errors.any((warning) => warning.type == .shop))
+            InfoBanner(variant: .warning, text: S.current.chaldea_report_warning_shop),
         ],
       ),
     );

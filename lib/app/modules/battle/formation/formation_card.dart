@@ -8,23 +8,33 @@ import 'package:chaldea/widgets/widgets.dart';
 import 'svt_option_editor.dart';
 
 class FormationCard extends StatelessWidget {
+  static const double kCardWidth = 80;
+  static const double kContentWidth = kCardWidth * 6 + 64;
+  static const double kMysticCodeWidth = 56;
+
   final BattleTeamFormation formation;
+  final QuestPhase? questPhase;
+  final Map<int, UserServantCollectionEntity>? userSvtCollections;
+  final int? maxSvtCount;
+  final bool showBond;
+  final bool showMysticCode;
   final bool showAllMysticCodeIcon;
   final bool fadeOutMysticCode;
-  final Map<int, UserServantCollectionEntity>? userSvtCollections;
-  final bool showBond;
-  final int? maxSvtCount;
-  final QuestPhase? questPhase;
+  final String? Function(SvtSaveData? storedData)? svtInfoBuilder;
+  final String? Function(SvtEquipSaveData? equip, SvtEquipTarget target)? ceInfoBuilder;
 
   const FormationCard({
     super.key,
     required this.formation,
+    this.questPhase,
+    this.userSvtCollections,
+    this.maxSvtCount,
+    this.showBond = false,
+    this.showMysticCode = true,
     this.showAllMysticCodeIcon = false,
     this.fadeOutMysticCode = false,
-    this.userSvtCollections,
-    this.showBond = false,
-    this.maxSvtCount,
-    this.questPhase,
+    this.svtInfoBuilder,
+    this.ceInfoBuilder,
   });
 
   @override
@@ -34,7 +44,7 @@ class FormationCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final svt in formation.svts.take(maxSvtCount ?? 6)) _buildServantIcons(context, svt),
-        _buildMysticCode(context),
+        if (showMysticCode) _buildMysticCode(context),
       ],
     );
   }
@@ -42,7 +52,9 @@ class FormationCard extends StatelessWidget {
   Widget _buildServantIcons(BuildContext context, SvtSaveData? storedData) {
     String svtInfo = '';
     final svtCollection = storedData?.supportType.isSupport == true ? null : userSvtCollections?[storedData?.svtId];
-    if (storedData != null) {
+    if (svtInfoBuilder != null) {
+      svtInfo = svtInfoBuilder!(storedData) ?? '';
+    } else if (storedData != null) {
       if (storedData.svtId != null && storedData.svtId != 0) {
         svtInfo = [
           if (showBond && svtCollection != null && !storedData.supportType.isSupport)
@@ -147,17 +159,18 @@ class FormationCard extends StatelessWidget {
           if ((storedData.equip3?.id ?? 0) != 0) _buildCeIcon(context, storedData, SvtEquipTarget.reward),
         ],
         if (showBond && bondData != null)
-          BondProgress(
-            value: bondData.elapsed,
+          LevelProgressBar(
+            elapsed: bondData.elapsed,
             total: bondData.total,
-            padding: EdgeInsets.only(top: 1.5),
+            atLimit: svtCollection?.isReachBondLimit,
             minHeight: 3,
+            padding: const EdgeInsets.only(top: 1.5),
           ),
       ],
     );
     child = Container(
       padding: const EdgeInsets.symmetric(horizontal: 1),
-      constraints: const BoxConstraints(maxWidth: 80),
+      constraints: const BoxConstraints(maxWidth: kCardWidth),
       child: child,
     );
     return Flexible(flex: 10, child: child);
@@ -173,7 +186,9 @@ class FormationCard extends StatelessWidget {
     final basicCe = db.gameData.entities[equip?.id];
 
     String ceInfo = "";
-    if (equip != null && (equip.id ?? 0) != 0) {
+    if (ceInfoBuilder != null) {
+      ceInfo = ceInfoBuilder!(equip, equipTarget) ?? '';
+    } else if (equip != null && (equip.id ?? 0) != 0) {
       ceInfo = ' Lv.${equip.lv}';
       if (equip.limitBreak) {
         ceInfo += ' $kStarChar2';
@@ -236,7 +251,7 @@ class FormationCard extends StatelessWidget {
                 child: db.getIconImage(
                   enabled ? icon : null,
                   aspectRatio: 1,
-                  width: 56,
+                  width: kMysticCodeWidth,
                   onTap: enabled
                       ? () => router.push(url: Routes.mysticCodeI(formation.mysticCode.mysticCodeId ?? 0))
                       : null,
@@ -261,28 +276,5 @@ class FormationCard extends StatelessWidget {
     }
 
     return Flexible(flex: mcIcons.length > 1 ? 12 : 8, child: child);
-  }
-}
-
-class BondProgress extends StatelessWidget {
-  final int value;
-  final int total;
-  final double? minHeight;
-  final EdgeInsetsGeometry? padding;
-  const BondProgress({super.key, required this.value, required this.total, this.padding, this.minHeight});
-
-  @override
-  Widget build(BuildContext context) {
-    final highlight = value == 0 || value == total || total == 0;
-    Widget child = LinearProgressIndicator(
-      minHeight: minHeight,
-      value: total == 0 ? 1 : value / total,
-      color: highlight ? Colors.green : Colors.blue,
-      backgroundColor: highlight ? Colors.amber.shade800 : Colors.red,
-    );
-    if (padding != null) {
-      child = Padding(padding: padding!, child: child);
-    }
-    return child;
   }
 }

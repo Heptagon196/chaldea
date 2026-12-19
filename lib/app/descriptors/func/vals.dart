@@ -100,15 +100,12 @@ class ValDsc extends StatelessWidget {
           context: context,
           useRootNavigator: false,
           builder: (context) {
-            return Theme(
-              data: ThemeData.light(),
-              child: SimpleConfirmDialog(
-                title: const Text('Data Vals'),
-                content: JsonViewer((originVals ?? vals).toJson(sort: false), defaultOpen: true),
-                scrollable: true,
-                showCancel: false,
-                contentPadding: const EdgeInsetsDirectional.fromSTEB(10.0, 10.0, 12.0, 24.0),
-              ),
+            return SimpleConfirmDialog(
+              title: const Text('Data Vals'),
+              content: JsonViewer((originVals ?? vals).toJson(sort: false), defaultOpen: true),
+              scrollable: true,
+              showCancel: false,
+              contentPadding: const EdgeInsetsDirectional.fromSTEB(10.0, 10.0, 12.0, 24.0),
             );
           },
         );
@@ -407,7 +404,7 @@ class ValDsc extends StatelessWidget {
         if (triggerVal.level != null) {
           parts.add('Lv.${triggerVal.level}');
         } else if (triggerVal.skill != null) {
-          if (buff.type == BuffType.counterFunction && vals.UseAttack == 1) {
+          if (buff.type == BuffType.counterFunction && vals.isUseAttack) {
             final cardType = CardType.fromId(vals.CounterId);
             parts.add('${cardType?.name.toTitle() ?? triggerVal.skill}');
           } else {

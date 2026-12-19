@@ -49,7 +49,9 @@ window.isCNHost =
   // console.log("Google font base url: "+ fontFallbackBaseUrl)
 
   const userConfig = {
-    canvasKitBaseUrl: fgaaModule ? "canvaskit/" : "/canvaskit/",
+    // scripts/patch_web_build.dart moves the SDK's canvaskit directory to /canvas/
+    // for standalone web deploys; FGAA copies Flutter's raw build/web/canvaskit/.
+    canvasKitBaseUrl: fgaaModule ? "canvaskit/" : "/canvas/",
     renderer: "canvaskit",
     fontFallbackBaseUrl,
   };

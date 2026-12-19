@@ -1,0 +1,249 @@
+{
+  "url": "https://chaldea.center/view/chaldea-report/#v=1&kid=k1&d=Zd7D-PJb5HgiRHMWKJeu8UL5lz5Q7z8hEZyUwnYHZMsqwTBt6sxFPqQ6iVcNMWwyXR-UKkO9qkZbKKuKXIawUbc0zD75e209tf6yg1Cn-THsISYqGatvlrowqV-ItqdxBQS1_cCn7XpH4Y50luOhfbjQvl8ziL-rIXOjeSUwbK2SMz0x5HgbOS9o9X1X12pW-9dm98Ncwga3YVTp31YGHbgtyq9UDB5_kEmi2vWTpoVV3kKTiO917v-ZETKWctuM7YMfwT83HFbDg8iAxYwFkpJnz1lvY8IaODusuMYWAAAz_x5B8X391wDjTJ4P6m9yL8odfhRnm_jy65dAiLZdKZ_Y40XaQ8TjoUYqypAC6sS-d_iAxh_j1iZuqrhBVdITM2XVkBMHq7fbaxt_e0sBx2JVYRrNSZ31PNXAKrkdH9Za_8_xvnUqKMGCFNw_Qrs1wyoZ2pj-v7ciR9mxubyw8vrhxHPwJqA6ZpUFXkVyrFuhuT-3ITETw-VN9AMTshQyxSmwHO9wA_vOovyAGYXIkH0H0JM_x8E6CP3hWjCT2sZAazMoEoravWpqNLOmHUNf-81zzDUBKJj6yfwiAGeUVtPUvdH1k19chr8Au-wwwVzuCziRZaPlRIH9_HXUtZ8JVDD0wr5Jn3iVfqE6fzrYDh4nCwGFX9nZ4iyX6CjkOa-9meLcK2t0i5TZ468zRp7etkN07Ep2LpYkC3T2RBXRriZwBebLWTQ_u2qghapYs6AvQY4976gNG7nChC7_MtvsXzsAj5i7b7q-WCUeUw2o0pV6G-wyQvUccZdJ56YLwB7smauVn5P5yw_GFcoBalO5QPLasT0wT_n67RGlP5MLsChHi-PScrH27Gxt201n_mM1ZP7vP33J7dQdW4231GFLqujjaAeK_p_HdC8wpq-3TC2pf1XDDaZIs5ejg9BOXOg1daxQ3Lj6fR4CTJrwdW3Bs0h60OzN19L_9E0TqBPscJgD7HwwIs05FmSAbYjSusV7BfHNeX3l90xV2aK9a3lURou0u8sscKLSieWsxu8uzfH__wxh_m800SRJHREWbwSmtqApZZqmFaufU0sykITjy6lzzvQoj7sEb-a2fM5dbri5PfkQTwAh9vEF8LFdLq_JNejhfOgSrI_g5A7Nl7yuAVE5dcVww6LqbpbwqJ9fYd9e2A7bCWRG9F0YdX3s_1oO4R0ZPVhTOcYbEH9xjqb-DQL8rt5R43HaOgLANeTPwCN9nzcUE6MocIFywfFP2dXnT39U3TFNjSCxMimaeQB0AhXs7KB6V9zxqYysETYOlQdLB-Ua7phCZWzjBAt17u_0xi9QupSFQigV22uc3Ohavc-jZFUXg2wEGgB9_WuDeDh8wNF4LXZrn-clhCJSF2pZoNaiJb2X2nextnMV9LGEGbVEmkjm9o-wRa3PGilKOBDra8fH0Qpb0FM",
+  "payload": {
+    "v": 1,
+    "page": "chaldea-report",
+    "lang": "en",
+    "region": "na",
+    "curYear": 2026,
+    "build": {
+      "appVer": "1.2.3",
+      "buildNumber": 123,
+      "generatedAt": 1796097600,
+      "serverTime": null
+    },
+    "master": {
+      "name": "立香 / Ritsuka",
+      "gender": 2,
+      "lv": 150,
+      "friendCodeMasked": "123***789",
+      "createdAt": 1498380000,
+      "totalLogin": 700,
+      "ageDays": 3447,
+      "pushUserSvtId": 0,
+      "favoriteUserSvtId": 0,
+      "stone": 123,
+      "quartzFragment": 45,
+      "summonTicket": 6
+    },
+    "svts": [],
+    "gachas": {
+      "pulls": 140,
+      "ssrs": 3,
+      "ssrRate": 1.44,
+      "luckyGrade": "grandLucky",
+      "luckyBagCount": 1,
+      "friendPulls": 400,
+      "limitedPulls": 108,
+      "storyPulls": 20,
+      "unknownPulls": 12,
+      "top": [],
+      "topThisYear": []
+    },
+    "svtCollections": {
+      "owned": 0,
+      "released": 0,
+      "ssrTdLvSum": 0,
+      "lv100": 3,
+      "lv120": 2,
+      "skillActive10": 4,
+      "skillAll10": 1,
+      "skillActive9": 6,
+      "skillAll9": 2,
+      "byRarity": [],
+      "byClass": [
+        {
+          "classId": 1,
+          "owned": 0,
+          "released": 0
+        },
+        {
+          "classId": 2,
+          "owned": 0,
+          "released": 0
+        },
+        {
+          "classId": 3,
+          "owned": 0,
+          "released": 0
+        },
+        {
+          "classId": 4,
+          "owned": 0,
+          "released": 0
+        },
+        {
+          "classId": 5,
+          "owned": 0,
+          "released": 0
+        },
+        {
+          "classId": 6,
+          "owned": 0,
+          "released": 0
+        },
+        {
+          "classId": 7,
+          "owned": 0,
+          "released": 0
+        },
+        {
+          "classId": 1004,
+          "owned": 0,
+          "released": 0
+        },
+        {
+          "classId": 1005,
+          "owned": 0,
+          "released": 0
+        }
+      ]
+    },
+    "bonds": {
+      "lv10Plus": 0,
+      "lv15Plus": 0,
+      "releasedCeCount": 0,
+      "byLv": {},
+      "ceByYear": {}
+    },
+    "quests": {
+      "free": [
+        {
+          "questId": 900001,
+          "successNum": 3,
+          "failNum": 2,
+          "spotId": 1,
+          "names": {
+            "ja": "試験クエスト",
+            "en": "Test Quest"
+          }
+        }
+      ],
+      "eventFree": [],
+      "raid": [],
+      "challengeFail": [],
+      "grandBattles": [
+        {
+          "warId": 8396,
+          "clearNum": 148,
+          "classId": 1,
+          "kind": "grand-duel"
+        },
+        {
+          "warId": 8406,
+          "clearNum": 93,
+          "classId": 2,
+          "kind": "grand-duel"
+        },
+        {
+          "warId": 8399,
+          "clearNum": 52,
+          "classId": 3,
+          "kind": "grand-duel"
+        },
+        {
+          "warId": 8404,
+          "clearNum": 0,
+          "classId": 4,
+          "kind": "grand-duel"
+        },
+        {
+          "warId": 8407,
+          "clearNum": 79,
+          "classId": 5,
+          "kind": "grand-duel"
+        },
+        {
+          "warId": 8405,
+          "clearNum": 33,
+          "classId": 6,
+          "kind": "grand-duel"
+        },
+        {
+          "warId": 8398,
+          "clearNum": 185,
+          "classId": 7,
+          "kind": "grand-duel"
+        },
+        {
+          "warId": 8402,
+          "clearNum": 40,
+          "classId": 1004,
+          "kind": "grand-duel"
+        },
+        {
+          "warId": 8403,
+          "clearNum": 62,
+          "classId": 1005,
+          "kind": "grand-duel"
+        },
+        {
+          "warId": 8413,
+          "clearNum": 24,
+          "classId": 1002,
+          "kind": "grand-substitute"
+        }
+      ]
+    },
+    "items": {
+      "byId": {
+        "1": {
+          "owned": 1987654320,
+          "used": 12345670901
+        },
+        "1000": {
+          "owned": 0,
+          "used": 0
+        },
+        "1001": {
+          "owned": 0,
+          "used": 0
+        },
+        "7999": {
+          "owned": 0,
+          "used": 0
+        }
+      },
+      "crystal": {
+        "usedActive": 0,
+        "usedAppend": 0,
+        "owned": 0
+      },
+      "svtAnonymous": {
+        "exchanges": 0,
+        "owned": 0
+      },
+      "consumedTop": {
+        "gold": [
+          {
+            "itemId": 6506,
+            "count": 12,
+            "iconId": 6506
+          }
+        ],
+        "silver": [],
+        "bronze": []
+      }
+    },
+    "warnings": [
+      {
+        "type": "unknownGacha",
+        "params": {
+          "count": 2
+        }
+      },
+      {
+        "type": "appVer",
+        "params": {
+          "requiredAppVer": "2.7.0"
+        }
+      },
+      {
+        "type": "gameData",
+        "params": {
+          "dataTimestamp": 1795705200
+        }
+      }
+    ]
+  }
+}

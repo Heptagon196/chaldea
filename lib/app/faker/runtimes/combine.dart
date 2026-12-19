@@ -10,14 +10,16 @@ import '_base.dart';
 
 class SvtEquipLimitBreakGroup {
   final UserServantEntity target;
-  final int totalCount;
   final List<UserServantEntity> copies;
   final List<UserServantEntity> materials;
 
-  SvtEquipLimitBreakGroup({required this.target, required this.totalCount, required List<UserServantEntity> copies})
+  SvtEquipLimitBreakGroup({required this.target, required List<UserServantEntity> copies})
     : copies = List.unmodifiable(copies),
-      materials = List.unmodifiable(copies.where((card) => card.limitCount == 0 && card.lv == 1));
+      materials = List.unmodifiable(copies.where(_canUseAsMaterial));
 
+  static bool _canUseAsMaterial(UserServantEntity card) => card.limitCount == 0 && card.lv == 1 && !card.isWithdraw();
+
+  int get totalCount => copies.length + 1;
   int get maxMaterialCount => 4 - target.limitCount;
 
   bool isMaterial(UserServantEntity card) => materials.contains(card);
@@ -29,6 +31,18 @@ class SvtEquipLimitBreakGroup {
 
 class FakerRuntimeCombine extends FakerRuntimeBase {
   FakerRuntimeCombine(super.runtime);
+
+  bool isInStorage(UserServantEntity card) => mstData.userSvtStorage.containsKey(card.id);
+
+  int get svtEquipMainRemaining {
+    final capacity = mstData.user?.svtEquipKeep ?? runtime.gameData.timerData.constants.maxUserSvtEquip;
+    return capacity - mstData.countSvtKeep().svtEquipCount;
+  }
+
+  List<int> storageTakeoutIds(Iterable<UserServantEntity> cards) => [
+    for (final card in cards)
+      if (isInStorage(card)) card.id,
+  ];
 
   Future<void> svtEquipCombine({
     required int targetUserSvtId,
@@ -75,58 +89,51 @@ class FakerRuntimeCombine extends FakerRuntimeBase {
       if (!limitBreakOnly && userSvt.isChoice()) {
         throw SilentException('CE in choice! $userSvtId');
       }
-      if (limitBreakOnly &&
-          (userSvt.svtId != target.svtId || userSvt.limitCount != 0 || userSvt.lv != 1 || userSvt.isWithdraw())) {
+      if (limitBreakOnly && (userSvt.svtId != target.svtId || !SvtEquipLimitBreakGroup._canUseAsMaterial(userSvt))) {
         throw SilentException('Invalid limit-break material: $userSvtId');
       }
     }
     await agent.servantEquipCombine(baseUserSvtId: targetUserSvtId, materialSvtIds: combineMaterials.toList());
   }
 
-  List<SvtEquipLimitBreakGroup> getSvtEquipLimitBreakGroups() {
-    final totalCounts = <int, int>{};
-    for (final card in mstData.userSvt) {
-      totalCounts.update(card.svtId, (count) => count + 1, ifAbsent: () => 1);
+  List<SvtEquipLimitBreakGroup> getSvtEquipLimitBreakGroups({bool includeStorage = false}) {
+    final inventoryBySvtId = <int, List<UserServantEntity>>{};
+    for (final card in includeStorage ? mstData.userSvtAndStorage : mstData.userSvt) {
+      inventoryBySvtId.putIfAbsent(card.svtId, () => []).add(card);
     }
-    final ownedMaxLimitSvtIds = {
-      for (final card in mstData.userSvtAndStorage)
-        if (card.limitCount == 4) card.svtId,
-    };
-    final bySvtId = <int, List<UserServantEntity>>{};
-    for (final card in mstData.userSvt) {
-      final ce = card.dbCE;
-      if (ce == null ||
-          ce.flags.contains(SvtFlag.svtEquipExp) ||
-          card.isWithdraw() ||
-          ce.rarity < 2 ||
-          ce.rarity > 5 ||
-          card.limitCount < 0 ||
-          card.limitCount >= 4) {
-        continue;
-      }
-      if (ce.rarity == 3 && ce.obtain == CEObtain.permanent && ownedMaxLimitSvtIds.contains(card.svtId)) continue;
-      bySvtId.putIfAbsent(card.svtId, () => []).add(card);
-    }
+    final ownedMaxLimitSvtIds = mstData.ownedMaxLimitSvtIds;
     final groups = <SvtEquipLimitBreakGroup>[];
-    for (final cards in bySvtId.values) {
-      cards.sort((a, b) {
+    for (final inventory in inventoryBySvtId.values) {
+      final ce = inventory.first.dbCE;
+      if (ce == null || ce.flags.contains(SvtFlag.svtEquipExp) || ce.rarity < 2 || ce.rarity > 5) continue;
+      if (ce.rarity == 3 && ce.obtain == CEObtain.permanent && ownedMaxLimitSvtIds.contains(ce.id)) continue;
+
+      final targets = inventory
+          .where((card) => !card.isWithdraw() && card.limitCount >= 0 && card.limitCount < 4)
+          .toList();
+      targets.sort((a, b) {
         if (a.isLocked() != b.isLocked()) return a.isLocked() ? -1 : 1;
         final limit = b.limitCount.compareTo(a.limitCount);
         if (limit != 0) return limit;
+        // main-slot target avoids a storage takeout
+        if (isInStorage(a) != isInStorage(b)) return isInStorage(a) ? 1 : -1;
         final level = b.lv.compareTo(a.lv);
         if (level != 0) return level;
         return a.createdAt.compareTo(b.createdAt);
       });
-      final target = cards.first;
-      final copies = cards.skip(1).where((card) => target.limitCount + card.limitCount < 4).toList();
+      final target = targets.firstOrNull;
+      if (target == null) continue;
+      final copies = inventory.where((card) => card.id != target.id).toList();
       copies.sort((a, b) {
-        final isMaterialA = a.limitCount == 0 && a.lv == 1;
-        final isMaterialB = b.limitCount == 0 && b.lv == 1;
+        final isMaterialA = SvtEquipLimitBreakGroup._canUseAsMaterial(a);
+        final isMaterialB = SvtEquipLimitBreakGroup._canUseAsMaterial(b);
         if (isMaterialA != isMaterialB) return isMaterialA ? -1 : 1;
+        // consume main-slot copies first: fewer takeouts are needed
+        if (isInStorage(a) != isInStorage(b)) return isInStorage(a) ? 1 : -1;
         if (a.isLocked() != b.isLocked()) return a.isLocked() ? 1 : -1;
         return b.createdAt.compareTo(a.createdAt);
       });
-      final group = SvtEquipLimitBreakGroup(target: target, totalCount: totalCounts[target.svtId] ?? 0, copies: copies);
+      final group = SvtEquipLimitBreakGroup(target: target, copies: copies);
       if (group.materials.isNotEmpty) groups.add(group);
     }
     groups.sort((a, b) {
@@ -142,16 +149,36 @@ class FakerRuntimeCombine extends FakerRuntimeBase {
     return groups;
   }
 
-  Future<void> svtEquipLimitBreak({required SvtEquipLimitBreakGroup preview, required Set<int> materialIds}) async {
-    final current = getSvtEquipLimitBreakGroups().firstWhereOrNull(
-      (group) => group.target.svtId == preview.target.svtId,
-    );
+  Future<void> svtEquipLimitBreak({
+    required SvtEquipLimitBreakGroup preview,
+    required Set<int> materialIds,
+    bool includeStorage = false,
+  }) async {
+    final current = getSvtEquipLimitBreakGroups(includeStorage: includeStorage)
+        .firstWhereOrNull((group) => group.target.svtId == preview.target.svtId);
     if (current == null || current.target.id != preview.target.id) {
       throw SilentException('礼装状态已变化，请刷新后重新选择强化');
     }
     final selected = current.selectedFrom(materialIds);
     if (selected.length != materialIds.length || selected.isEmpty) {
       throw SilentException('强化材料已变化，请刷新后重新选择强化');
+    }
+
+    final takeoutIds = storageTakeoutIds([current.target, ...selected]);
+    if (takeoutIds.isNotEmpty) {
+      final remaining = svtEquipMainRemaining;
+      if (takeoutIds.length > remaining) {
+        throw SilentException('所持剩余 $remaining，需移出 ${takeoutIds.length} 张');
+      }
+      await agent.storageTakeout(userSvtIds: takeoutIds);
+      runtime.update();
+      // verify the move landed: combine would fail on a storage card
+      final stuck = takeoutIds
+          .where((id) => !mstData.userSvt.containsKey(id) || mstData.userSvtStorage.containsKey(id))
+          .toList();
+      if (stuck.isNotEmpty) {
+        throw SilentException('移出后状态异常: ${stuck.join(", ")}');
+      }
     }
 
     if (!current.target.isLocked()) {
@@ -232,11 +259,25 @@ class FakerRuntimeCombine extends FakerRuntimeBase {
     bool includeExp3 = false,
     bool includeExp4 = false,
   }) {
-    List<UserServantEntity> materialCEs = mstData.userSvt.where((userSvt) {
+    const minExpCopies = 3;
+    final ownedMaxLimitSvtIds = mstData.ownedMaxLimitSvtIds;
+    final remainingExpCopies = <int, int>{};
+    for (final card in mstData.userSvtAndStorage) {
+      final ce = card.dbCE;
+      if (ce == null || !ce.flags.contains(SvtFlag.svtEquipExp)) continue;
+      remainingExpCopies.update(card.svtId, (count) => count + 1, ifAbsent: () => 1);
+    }
+
+    final candidates = mstData.userSvt.where((userSvt) {
       if (userSvt.id == baseUserSvtId) return false;
       final ce = db.gameData.craftEssencesById[userSvt.svtId];
       if (ce == null || userSvt.isLocked() || userSvt.isChoice() || userSvt.lv != 1) return false;
-      final bool isExp = ce.flags.contains(SvtFlag.svtEquipExp);
+      final isExp = ce.flags.contains(SvtFlag.svtEquipExp);
+      if (!isExp) {
+        if (userSvt.limitCount != 0) return false;
+        final requiresMaxLimitCopy = ce.rarity != 1 && ce.rarity != 2;
+        if (requiresMaxLimitCopy && !ownedMaxLimitSvtIds.contains(userSvt.svtId)) return false;
+      }
       if (ce.rarity > 4) {
         return false;
       } else if (ce.rarity == 4) {
@@ -251,9 +292,19 @@ class FakerRuntimeCombine extends FakerRuntimeBase {
         return true;
       }
     }).toList();
-    materialCEs.sort2((e) => -e.createdAt);
-    materialCEs = materialCEs.take(20).toList();
-    return materialCEs;
+    candidates.sort2((e) => -e.createdAt);
+
+    final materials = <UserServantEntity>[];
+    for (final card in candidates) {
+      final remaining = remainingExpCopies[card.svtId];
+      if (remaining != null) {
+        if (remaining <= minExpCopies) continue;
+        remainingExpCopies[card.svtId] = remaining - 1;
+      }
+      materials.add(card);
+      if (materials.length == 20) break;
+    }
+    return materials;
   }
 
   //
@@ -273,14 +324,21 @@ class FakerRuntimeCombine extends FakerRuntimeBase {
       if (maxLv == null || baseUserSvt.lv >= maxLv) {
         throw SilentException('Lv.${baseUserSvt.lv}>=maxLv $maxLv');
       }
+      bool isSameClass(int classId) => classId != SvtClass.ALL.value && classId == baseSvt.classId;
+      bool getsClassBonus(int classId) => classId == SvtClass.ALL.value || isSameClass(classId);
+      final classBonusFilter = options.svtMaterialClassBonus;
+
       List<UserServantEntity> candidateMaterialSvts = mstData.userSvt.where((userSvt) {
         final svt = userSvt.dbEntity;
         if (svt == null || svt.type != SvtType.combineMaterial) return false;
         if (userSvt.isLocked() || userSvt.lv != 1) return false;
         if (!options.svtMaterialRarities.contains(svt.rarity)) return false;
-        return true;
+        return classBonusFilter == null || classBonusFilter == getsClassBonus(svt.classId);
       }).toList();
-      candidateMaterialSvts.sort2((e) => e.dbEntity?.rarity ?? 999);
+      candidateMaterialSvts.sortByList((userSvt) {
+        final svt = userSvt.dbEntity!;
+        return [isSameClass(svt.classId) ? 0 : 1, svt.rarity];
+      });
 
       List<int> materialSvtIds = [];
       final curLvExp = baseSvt.expGrowth.getOrNull(baseUserSvt.lv - 1),
@@ -292,8 +350,8 @@ class FakerRuntimeCombine extends FakerRuntimeBase {
       int totalGetExp = 0, totalUseQp = 0;
       for (final userSvt in candidateMaterialSvts) {
         final svt = userSvt.dbEntity!;
-        final sameClass = svt.classId == SvtClass.ALL.value || svt.classId == baseSvt.classId;
-        int getExp = (1000 * (pow(3, svt.rarity - 1)) * (sameClass ? 1.2 : 1)).round();
+        final classMultiplier = getsClassBonus(svt.classId) ? 1.2 : 1;
+        int getExp = (1000 * pow(3, svt.rarity - 1) * classMultiplier).round();
         int useQp = ((100 + (baseUserSvt.lv - 1) * 30) * ([1, 1.5, 2, 4, 6][baseSvt.rarity - 1])).round();
         if (totalGetExp >= needExp || materialSvtIds.length >= options.maxMaterialCount) break;
         if (options.doubleExp) getExp *= 2;

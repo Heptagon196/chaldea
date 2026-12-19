@@ -1,8 +1,11 @@
 import 'package:chaldea/app/api/atlas.dart';
+import 'package:chaldea/generated/l10n.dart';
 import 'package:chaldea/models/gamedata/individuality.dart';
 import 'package:chaldea/models/models.dart';
 import 'package:chaldea/utils/utils.dart';
 
+import '../interactions/_dialog.dart';
+import '../interactions/option_select.dart';
 import 'battle.dart';
 
 /// - currently only check mainAis
@@ -12,6 +15,11 @@ const int _grandDualAssassinWarId = 8405;
 const int _grandDualAssassinFreeBaseSvtAiId = 94150530;
 
 mixin _AiManagerBase {
+  bool _isFinalChapterRaid(QuestPhase? quest) {
+    final questId = quest?.id;
+    return questId != null && questId >= 4000801 && questId <= 4000848;
+  }
+
   bool hasOnlyOneSkill(List<NiceAi> ais) {
     return ais.where((ai) => ai.aiAct.type == NiceAiActType.skillId && ai.aiAct.skill != null).length == 1;
   }
@@ -23,10 +31,10 @@ class FieldAiManager with _AiManagerBase {
 
   List<NiceAiCollection> fieldAis = [];
 
-  Future<void> fetchAiData() async {
+  Future<void> fetchAiData(BattleData battleData) async {
     final List<NiceAiCollection> ais = [];
     for (final aiId in aiIds) {
-      final ai = await showEasyLoading(() => AtlasApi.ai(AiType.field, aiId.id), mask: true);
+      final ai = await battleData.fetchResource('Field AI', aiId.id, () => AtlasApi.ai(AiType.field, aiId.id));
       if (ai != null) {
         ais.add(ai);
       }
@@ -42,7 +50,8 @@ class FieldAiManager with _AiManagerBase {
         if (ai.timing != timing.value) continue;
         if (ai.cond == NiceAiCond.none ||
             (ai.cond == NiceAiCond.turn && ai.vals.firstOrNull == 1) ||
-            (ai.cond == NiceAiCond.commonReleaseId && await AiCondEvaluator.isAllowedCommonRelease(ai.vals))) {
+            (ai.cond == NiceAiCond.commonReleaseId &&
+                await AiCondEvaluator.isAllowedCommonRelease(battleData, ai.vals))) {
           if (ai.aiAct.type == NiceAiActType.skillId && ai.aiAct.target == NiceAiActTarget.random) {
             final skill = ai.aiAct.skill;
             if (skill == null) continue;
@@ -71,6 +80,39 @@ class FieldAiManager with _AiManagerBase {
     await simpleAiAct(battleData, AiTiming.beforeWaveStartAnimation);
   }
 
+  Future<void> actFinalChapterRaidOpening(BattleData battleData) async {
+    if (!battleData.options.simulateAi || !_isFinalChapterRaid(battleData.niceQuest)) return;
+
+    const maxClearCount = 7;
+    final title = S.current.battle_defeated_fantasy_trees;
+    final delegate = battleData.delegate;
+    int? clearCount = delegate?.finalChapterRaidClearCount;
+    delegate?.finalChapterRaidClearCount = null;
+    if (clearCount == null && battleData.mounted) {
+      clearCount = await showUserConfirm<int>(
+        context: battleData.context!,
+        builder: (context, _) => OptionSelectDialog<int>(
+          title: title,
+          items: List.generate(maxClearCount + 1, (index) => index),
+          skipValue: 0,
+        ),
+      );
+    }
+    if (clearCount == null) return;
+    // A replay can contain an invalid count. Only 1–7 map to opening skills.
+    if (clearCount < 0 || clearCount > maxClearCount) clearCount = 0;
+    battleData.replayDataRecord.finalChapterRaidClearCount = clearCount;
+    final message = '$title $clearCount';
+    battleData.battleLogger.action(message);
+    battleData.recorder.message(message);
+
+    if (clearCount == 0) return;
+    final skill = await battleData.loadSkill(94152200 + clearCount);
+    if (skill == null) return;
+    final skillInfo = BattleSkillInfoData(skill, type: SkillInfoType.fieldAi, skillLv: 1);
+    await skillInfo.activate(battleData);
+  }
+
   Future<void> actTurnStart(BattleData battleData) async {
     if (battleData.turnCount > 0) {
       // since no real AI logic yet
@@ -86,21 +128,30 @@ class SvtAiManager with _AiManagerBase {
   SvtAiManager(this.enemyAi);
   NiceAiCollection? aiCollection;
 
-  Future<void> fetchAiData() async {
-    final aiId = enemyAi?.aiId ?? 0;
+  Future<void> fetchAiData(BattleData battleData) async {
+    // Orochi recollection quests use AI 404350, which always activates the opening skill
+    // The other seven Fantasy Trees already use AI that checks how many trees have been defeated
+    // Use conditional AI 404480 so Orochi also respects the selected defeated trees count (0-7)
+    // Don't know why Orochi's AI doesn't respect the selected count by default
+    final aiId = _isFinalChapterRaid(battleData.niceQuest) && enemyAi?.aiId == 404350 ? 404480 : enemyAi?.aiId ?? 0;
     if (aiId == 0) return;
-    aiCollection = await showEasyLoading(() => AtlasApi.ai(AiType.svt, aiId), mask: true);
+    aiCollection = await battleData.fetchResource('Servant AI', aiId, () => AtlasApi.ai(AiType.svt, aiId));
   }
 
   Future<void> reactionWaveStart(BattleData battleData, BattleServantData actor) async {
     if (aiCollection == null || battleData.niceQuest == null) return;
     final mainAis = NiceAiCollection.sortedAis(aiCollection!.mainAis);
-    final isFinalChapterRaid = battleData.niceQuest!.isAnyRaid && battleData.niceQuest!.warId == 407;
+    final isFinalChapterRaid = _isFinalChapterRaid(battleData.niceQuest);
     if (!hasOnlyOneSkill(mainAis) && !isFinalChapterRaid) return;
     for (final ai in mainAis) {
-      if (ai.actNum == NiceAiActNum.reactionWavestart &&
-          (ai.cond == NiceAiCond.none || isFinalChapterRaid) &&
-          ai.aiAct.type == NiceAiActType.skillId &&
+      if (ai.actNum != NiceAiActNum.reactionWavestart) continue;
+      if (isFinalChapterRaid) {
+        if (!await AiCondEvaluator.evaluate(ai, battleData, actor, null)) continue;
+        if (ai.aiAct.type == NiceAiActType.none) break;
+      } else if (ai.cond != NiceAiCond.none) {
+        continue;
+      }
+      if (ai.aiAct.type == NiceAiActType.skillId &&
           ai.aiAct.target == NiceAiActTarget.random &&
           ai.aiAct.targetIndividuality.isEmpty) {
         final skill = ai.aiAct.skill;
@@ -234,7 +285,7 @@ class AiCondEvaluator {
       case NiceAiCond.turn:
         result = battleData.turnCount == ai.vals.firstOrNull;
       case NiceAiCond.commonReleaseId:
-        result = await isAllowedCommonRelease(ai.vals);
+        result = await isAllowedCommonRelease(battleData, ai.vals);
       case NiceAiCond.checkSelfIndividuality:
         result = Individuality.checkSignedIndividualities2(
           self: actor.getTraits(),
@@ -243,6 +294,7 @@ class AiCondEvaluator {
           mismatchFunc: Individuality.isMatchArray,
         );
       case NiceAiCond.checkSelfBuffIndividuality:
+      case NiceAiCond.checkSelfBuffActiveAndPassiveIndividuality:
         result = Individuality.checkSignedIndividualities2(
           self: actor.getBuffTraits(),
           signedTarget: ai.vals,
@@ -284,11 +336,15 @@ class AiCondEvaluator {
     return result;
   }
 
-  static Future<bool> isAllowedCommonRelease(List<int> aiVals) async {
+  static Future<bool> isAllowedCommonRelease(BattleData battleData, List<int> aiVals) async {
     if (aiVals.isEmpty) return true;
     final commonReleaseId = aiVals.first;
     assert(aiVals.where((e) => e > 10).length == 1, 'Ai contains multiple ids for common release cond: $aiVals');
-    final releases = await showEasyLoading(() => AtlasApi.commonRelease(commonReleaseId), mask: true);
+    final releases = await battleData.fetchResource(
+      'Common Release',
+      commonReleaseId,
+      () => AtlasApi.commonRelease(commonReleaseId),
+    );
     if (releases == null) return true;
     if (CommonRelease.check(releases, _checkOneRelease) == false) {
       return false;

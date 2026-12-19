@@ -39,23 +39,27 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m21(year, month, day) => "入职${year}年${month}月${day}天";
 
+  static String m22(requiredAppVer) => "目前的 App 版本較舊。更新至 ${requiredAppVer} 或更高版本後，可重新產生報告。";
+
+  static String m23(dataDate) => "目前的遊戲資料更新於 ${dataDate}。可在 App 設定中更新遊戲資料，再重新產生報告。";
+
   static String m0(url) => "Chaldea——一款跨平台的Fate/GO素材規劃用戶端，支持遊戲資訊瀏覽、從者練度/活動/素材規劃、周常規劃、抽卡模擬器等功能。\n\n詳情請見: \n${url}\n";
 
-  static String m22(count) => "充能至${count}";
+  static String m24(count) => "充能至${count}";
 
-  static String m23(version, curVer) => "App版本需不低於${version} (目前: ${curVer})";
+  static String m25(version, curVer) => "App版本需不低於${version} (目前: ${curVer})";
 
   static String m1(n) => "最多${n}池";
 
   static String m2(n, total) => "聖杯替換為傳承結晶 ${n}/${total} 個";
 
-  static String m24(filename, hash, localHash) => "文件${filename}未找到或錯誤: ${hash} - ${localHash}";
+  static String m26(filename, hash, localHash) => "文件${filename}未找到或錯誤: ${hash} - ${localHash}";
 
-  static String m25(rarity) => "${rarity}星禮裝PickUp";
+  static String m27(rarity) => "${rarity}星禮裝PickUp";
 
-  static String m26(rarity) => "${rarity}星從者PickUp";
+  static String m28(rarity) => "${rarity}星從者PickUp";
 
-  static String m27(item) => "根据时间“推测”的可能关联的${item}";
+  static String m29(item) => "根据时间“推测”的可能关联的${item}";
 
   static String m3(error) => "導入失敗，Error:\n${error}";
 
@@ -63,23 +67,23 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m5(site) => "跳轉到${site}";
 
-  static String m28(shown, total) => "顯示${shown}/總計${total}";
+  static String m30(shown, total) => "顯示${shown}/總計${total}";
 
-  static String m29(shown, ignore, total) => "顯示${shown}/忽略${ignore}/總計${total}";
+  static String m31(shown, ignore, total) => "顯示${shown}/忽略${ignore}/總計${total}";
 
   static String m6(first) => "${Intl.select(first, {'true': '已經是第一張', 'false': '已經是最後一張', 'other': '已經到頭了'})}";
 
-  static String m30(layer) => "第${layer}層";
+  static String m32(layer) => "第${layer}層";
 
   static String m7(n) => "第${n}節";
 
-  static String m31(region) => "出現錯誤或${region}無此關卡資料";
+  static String m33(region) => "出現錯誤或${region}無此關卡資料";
 
-  static String m32(runs) => "樣本數${runs}";
+  static String m34(runs) => "樣本數${runs}";
 
-  static String m33(index, total, enemy) => "版本${index}/${total} (${enemy}敵人)";
+  static String m35(index, total, enemy) => "版本${index}/${total} (${enemy}敵人)";
 
-  static String m34(unknown, dup, valid, total, selected) =>
+  static String m36(unknown, dup, valid, total, selected) =>
       "${unknown}不明, ${dup}重複, ${valid}/${total}有效, ${selected}已選";
 
   static String m8(region) => "${region}公告";
@@ -88,17 +92,17 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m10(n) => "重置規劃${n}(已顯示)";
 
-  static String m35(battles, ap) => "總計${battles}次戰鬥, ${ap} AP";
+  static String m37(battles, ap) => "總計${battles}次戰鬥, ${ap} AP";
 
   static String m11(n) => "個人資料${n}";
 
-  static String m36(color, trait) => "此寶具顯示為${color}卡，但不持有[${trait}]特性";
+  static String m38(color, trait) => "此寶具顯示為${color}卡，但不持有[${trait}]特性";
 
-  static String m37(trait) => "這是一個寶具，但不持有[${trait}]特性";
+  static String m39(trait) => "這是一個寶具，但不持有[${trait}]特性";
 
-  static String m38(count) => "存在${count}張滿寶五星，分享隊伍應盡可能低配減配";
+  static String m40(count) => "存在${count}張滿寶五星，分享隊伍應盡可能低配減配";
 
-  static String m39(remain) => "上傳過於頻繁，請等待${remain}秒";
+  static String m41(remain) => "上傳過於頻繁，請等待${remain}秒";
 
   static String m12(a, b) => "${a}${b}";
 
@@ -115,6 +119,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "active_skill": MessageLookupByLibrary.simpleMessage("主動技能"),
     "active_skill_short": MessageLookupByLibrary.simpleMessage("主動"),
     "ad": MessageLookupByLibrary.simpleMessage("廣告"),
+    "ad_type_app_open": MessageLookupByLibrary.simpleMessage("开屏广告"),
+    "ad_type_banner": MessageLookupByLibrary.simpleMessage("横幅广告"),
+    "ad_type_interstitial": MessageLookupByLibrary.simpleMessage("插屏广告"),
+    "ad_types": MessageLookupByLibrary.simpleMessage("广告类型"),
     "add": MessageLookupByLibrary.simpleMessage("添加"),
     "add_condition": MessageLookupByLibrary.simpleMessage("添加條件"),
     "add_feedback_details_warning": MessageLookupByLibrary.simpleMessage("請填寫回饋內容"),
@@ -192,6 +200,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "auth_delete_account_title": MessageLookupByLibrary.simpleMessage("删除账号"),
     "auth_delete_account_warning": MessageLookupByLibrary.simpleMessage("此操作不可撤销，所有数据将被永久删除。"),
     "auth_device_id": MessageLookupByLibrary.simpleMessage("设备ID"),
+    "auth_device_id_random_hint": MessageLookupByLibrary.simpleMessage("当前设备ID为随机值，可能与服务器记录不一致。同意隐私政策并重启应用后将更新。"),
     "auth_email_field": MessageLookupByLibrary.simpleMessage("邮箱"),
     "auth_email_not_bound_hint": MessageLookupByLibrary.simpleMessage("邮箱未绑定"),
     "auth_email_not_received_hint": MessageLookupByLibrary.simpleMessage("未收到驗證碼？請檢查垃圾郵件匣，或將我們的郵箱加入白名單後重新發送。"),
@@ -260,6 +269,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "battle_damage_parameters": MessageLookupByLibrary.simpleMessage("傷害參數"),
     "battle_damage_rate": MessageLookupByLibrary.simpleMessage("傷害倍率"),
     "battle_death": MessageLookupByLibrary.simpleMessage("退場"),
+    "battle_defeated_fantasy_trees": MessageLookupByLibrary.simpleMessage("已擊倒空想樹數量"),
     "battle_edit_servant_option": MessageLookupByLibrary.simpleMessage("調整從者選項"),
     "battle_enemy_remaining": MessageLookupByLibrary.simpleMessage("剩餘敵人數"),
     "battle_extra_rate": MessageLookupByLibrary.simpleMessage("Extra傷害係數"),
@@ -297,14 +307,32 @@ class MessageLookup extends MessageLookupByLibrary {
     "bgm": MessageLookupByLibrary.simpleMessage("BGM"),
     "blacklist": MessageLookupByLibrary.simpleMessage("黑名單"),
     "bond": MessageLookupByLibrary.simpleMessage("羈絆"),
+    "bond_all_ascensions_eligible": MessageLookupByLibrary.simpleMessage("所有灵基均适用。"),
+    "bond_at_limit": MessageLookupByLibrary.simpleMessage("满绊"),
+    "bond_below_limit": MessageLookupByLibrary.simpleMessage("未满绊"),
     "bond_bonus": MessageLookupByLibrary.simpleMessage("羁绊加成"),
     "bond_clear_excess_positions": MessageLookupByLibrary.simpleMessage("将清空超出人数上限位置的从者、助战、礼装、冠位等设置。"),
     "bond_craft": MessageLookupByLibrary.simpleMessage("羈絆禮裝"),
     "bond_eff": MessageLookupByLibrary.simpleMessage("羈絆效率"),
     "bond_equip_change_skill": MessageLookupByLibrary.simpleMessage("切换羁绊礼装效果"),
+    "bond_excluded_unreleased_costumes": MessageLookupByLibrary.simpleMessage("未計入的未實裝靈衣"),
+    "bond_fixed_grands_over_limit": MessageLookupByLibrary.simpleMessage("已固定的自有冠位從者超過上限。請提高上限或調整隊伍。"),
+    "bond_lanterns": MessageLookupByLibrary.simpleMessage("梦火"),
     "bond_limit": MessageLookupByLibrary.simpleMessage("羈絆上限"),
+    "bond_max_grand_servants": MessageLookupByLibrary.simpleMessage("最多冠位數量（不考慮助戰）"),
     "bond_max_servants": MessageLookupByLibrary.simpleMessage("最多从者数"),
+    "bond_not_full_only": MessageLookupByLibrary.simpleMessage("仅限羁绊未满"),
+    "bond_release_quest_closed_hint": MessageLookupByLibrary.simpleMessage("仅从者实装时间按该日期筛选；礼装可用性与灵衣特性使用日服数据。"),
     "bond_search_fixed_ascensions": MessageLookupByLibrary.simpleMessage("搜索固定从者灵基"),
+    "bond_solver_active_user_changed": MessageLookupByLibrary.simpleMessage("当前账号已切换，请重新打开本页后再求解。"),
+    "bond_solver_maximum_not_proven": MessageLookupByLibrary.simpleMessage("未证明最优"),
+    "bond_solver_maximum_proven": MessageLookupByLibrary.simpleMessage("已证明最优"),
+    "bond_solver_no_feasible_team": MessageLookupByLibrary.simpleMessage("无可行队伍"),
+    "bond_solver_results_help": MessageLookupByLibrary.simpleMessage(
+      "默认最多保留 100 支候选队伍。其他可行或同分队伍可能被省略。证明仅覆盖当前设置下的最高分，较低分队伍不做全局排名。\n\n点击羁绊数值可查看加成详情。红色下划线表示该从者在此队伍中有灵基限制。",
+    ),
+    "bond_solver_results_outdated": MessageLookupByLibrary.simpleMessage("搜索结果已过期，请重新求解。"),
+    "bond_solver_solve_max_bond": MessageLookupByLibrary.simpleMessage("求解最高羁绊"),
     "bootstrap_page_title": MessageLookupByLibrary.simpleMessage("引導頁"),
     "branch_quest": MessageLookupByLibrary.simpleMessage("分支關卡"),
     "bronze": MessageLookupByLibrary.simpleMessage("銅"),
@@ -314,6 +342,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "calc_weight": MessageLookupByLibrary.simpleMessage("權重"),
     "calculate": MessageLookupByLibrary.simpleMessage("計算"),
     "cancel": MessageLookupByLibrary.simpleMessage("取消"),
+    "cancelled": MessageLookupByLibrary.simpleMessage("已取消"),
     "card_asset_chara_figure": MessageLookupByLibrary.simpleMessage("立繪差分"),
     "card_asset_command": MessageLookupByLibrary.simpleMessage("指令卡"),
     "card_asset_face": MessageLookupByLibrary.simpleMessage("頭像框"),
@@ -343,9 +372,17 @@ class MessageLookup extends MessageLookupByLibrary {
     "chaldea_report_5star_stat_dis_ent": MessageLookupByLibrary.simpleMessage("- 欧非仅个人瞎分类，仅供娱乐"),
     "chaldea_report_5star_svts_count": m16,
     "chaldea_report_account_created": MessageLookupByLibrary.simpleMessage("成为御主"),
+    "chaldea_report_blocked_old_data": MessageLookupByLibrary.simpleMessage(
+      "「刪除舊資料」已開啟，或目前載入的資料已清除舊紀錄。請在 App 的遊戲資料設定中關閉此選項並重新載入完整資料，再重新擷取封包。",
+    ),
+    "chaldea_report_blocked_unreleased_data": MessageLookupByLibrary.simpleMessage(
+      "目前的未實裝從者篩選會影響報告統計。請在遊戲資料設定中將篩選區服改為日服，重新載入完整資料後再擷取封包。",
+    ),
     "chaldea_report_compendium": MessageLookupByLibrary.simpleMessage("英灵图鉴"),
+    "chaldea_report_copy_web_link": MessageLookupByLibrary.simpleMessage("复制网页链接"),
     "chaldea_report_cur_year": m17,
     "chaldea_report_favorite": MessageLookupByLibrary.simpleMessage("中意"),
+    "chaldea_report_grand_graph": MessageLookupByLibrary.simpleMessage("冠位編成"),
     "chaldea_report_likely": MessageLookupByLibrary.simpleMessage("疑似"),
     "chaldea_report_luck_grand_lucky": MessageLookupByLibrary.simpleMessage("Grand 欧皇"),
     "chaldea_report_luck_grand_lucky_desc": MessageLookupByLibrary.simpleMessage("圣晶石在此，恭迎天选之人！"),
@@ -375,6 +412,15 @@ class MessageLookup extends MessageLookupByLibrary {
     "chaldea_report_total_days": MessageLookupByLibrary.simpleMessage(" 天"),
     "chaldea_report_total_login": MessageLookupByLibrary.simpleMessage("累计登录"),
     "chaldea_report_total_svts": MessageLookupByLibrary.simpleMessage("契约从者"),
+    "chaldea_report_warning_app_version": m22,
+    "chaldea_report_warning_gacha": MessageLookupByLibrary.simpleMessage("卡池資料下載失敗，召喚統計與卡池榜可能不完整。"),
+    "chaldea_report_warning_game_data": m23,
+    "chaldea_report_warning_shop": MessageLookupByLibrary.simpleMessage("商店資料下載失敗，無記名靈基的消耗統計可能不準確。"),
+    "chaldea_report_warning_unknown_gacha": MessageLookupByLibrary.simpleMessage(
+      "部分卡池缺少資料，抽數仍計入總抽數和歷年榜。因開放時間無法核對，這些卡池不納入當年榜。",
+    ),
+    "chaldea_report_web_link_notice": MessageLookupByLibrary.simpleMessage("拿到链接的人都可以查看这份报告。"),
+    "chaldea_report_web_link_too_long": MessageLookupByLibrary.simpleMessage("这份报告的链接太长，请改用图片分享。"),
     "chaldea_report_window_size_warn": MessageLookupByLibrary.simpleMessage("窗口长宽尺寸不合适"),
     "chaldea_server": MessageLookupByLibrary.simpleMessage("Chaldea伺服器"),
     "chaldea_server_cn": MessageLookupByLibrary.simpleMessage("中國"),
@@ -382,7 +428,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "chaldea_share_msg": m0,
     "change_log": MessageLookupByLibrary.simpleMessage("更新歷史"),
     "characters_in_card": MessageLookupByLibrary.simpleMessage("出場角色"),
-    "charge_np_to": m22,
+    "charge_np_to": m24,
     "check_file_hash": MessageLookupByLibrary.simpleMessage("驗證文件完整性"),
     "check_update": MessageLookupByLibrary.simpleMessage("檢查更新"),
     "class_advantage": MessageLookupByLibrary.simpleMessage("職階剋職"),
@@ -395,6 +441,11 @@ class MessageLookup extends MessageLookupByLibrary {
     "clear_cache_finish": MessageLookupByLibrary.simpleMessage("暫存已清除"),
     "clear_cache_hint": MessageLookupByLibrary.simpleMessage("包括卡面語音等"),
     "clear_data": MessageLookupByLibrary.simpleMessage("清除資料"),
+    "coin_chart_coin_per_servant": MessageLookupByLibrary.simpleMessage("硬币数"),
+    "coin_chart_new": MessageLookupByLibrary.simpleMessage("九周年后"),
+    "coin_chart_old": MessageLookupByLibrary.simpleMessage("九周年前"),
+    "coin_chart_svt_obtain_count": MessageLookupByLibrary.simpleMessage("获得数"),
+    "coin_chart_title": MessageLookupByLibrary.simpleMessage("可获得硬币数量表"),
     "coin_summon_num": MessageLookupByLibrary.simpleMessage("召喚所得"),
     "collapse": MessageLookupByLibrary.simpleMessage("摺疊"),
     "command_assist": MessageLookupByLibrary.simpleMessage("指令支援"),
@@ -402,8 +453,18 @@ class MessageLookup extends MessageLookupByLibrary {
     "command_code_short": MessageLookupByLibrary.simpleMessage("紋章"),
     "command_spell": MessageLookupByLibrary.simpleMessage("令咒"),
     "common_release_group_hint": MessageLookupByLibrary.simpleMessage("當存在多組(Group)時，僅需滿足其中一組(Group)條件即可"),
+    "completed": MessageLookupByLibrary.simpleMessage("已完成"),
     "condition": MessageLookupByLibrary.simpleMessage("條件"),
     "confirm": MessageLookupByLibrary.simpleMessage("確定"),
+    "consent_agree": MessageLookupByLibrary.simpleMessage("同意"),
+    "consent_body_optional": MessageLookupByLibrary.simpleMessage(
+      "为实现崩溃诊断、产品分析与广告展示等附加功能，我们需要在取得你的同意后处理部分设备信息。若你不同意，这些附加功能将保持关闭，其余功能（含数据更新、云备份）不受影响。你可随时在「设置 → 隐私与数据」中撤回同意、关闭个性化广告或注销账号。",
+    ),
+    "consent_disagree": MessageLookupByLibrary.simpleMessage("不同意"),
+    "consent_title": MessageLookupByLibrary.simpleMessage("隐私政策"),
+    "consent_update_body": MessageLookupByLibrary.simpleMessage("我们更新了《Chaldea 隐私政策》。继续使用前，请阅读并确认更新后的政策。"),
+    "consent_update_title": MessageLookupByLibrary.simpleMessage("隐私政策已更新"),
+    "consent_view_policy": MessageLookupByLibrary.simpleMessage("查看《隐私政策》"),
     "consumed": MessageLookupByLibrary.simpleMessage("已消耗"),
     "contact_information_not_filled": MessageLookupByLibrary.simpleMessage("聯絡方式未填寫"),
     "copied": MessageLookupByLibrary.simpleMessage("已複製"),
@@ -415,6 +476,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "counts": MessageLookupByLibrary.simpleMessage("計數"),
     "craft_essence": MessageLookupByLibrary.simpleMessage("概念禮裝"),
     "craft_essence_short": MessageLookupByLibrary.simpleMessage("禮裝"),
+    "crash_report": MessageLookupByLibrary.simpleMessage("崩溃诊断"),
+    "crash_report_desc": MessageLookupByLibrary.simpleMessage("上报崩溃日志与设备信息，用于修复问题。"),
     "create_account_textfield_helper": MessageLookupByLibrary.simpleMessage("稍後在設置中可以添加更多遊戲帳號"),
     "create_custom_skill": MessageLookupByLibrary.simpleMessage("創建自訂技能"),
     "create_duplicated_svt": MessageLookupByLibrary.simpleMessage("生成2號機"),
@@ -462,6 +525,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "default_lvs_hint": MessageLookupByLibrary.simpleMessage("預設等級僅在\"玩家數據\"禁用或從者/禮裝未關注時使用"),
     "defense_np_rate": MessageLookupByLibrary.simpleMessage("受擊NP率"),
     "delete": MessageLookupByLibrary.simpleMessage("刪除"),
+    "delete_account_login_required": MessageLookupByLibrary.simpleMessage("未登录，登录后可注销账号"),
     "delete_reason": MessageLookupByLibrary.simpleMessage("刪除理由"),
     "delete_unreleased_card": MessageLookupByLibrary.simpleMessage("刪除未實裝卡牌"),
     "demands": MessageLookupByLibrary.simpleMessage("需求"),
@@ -495,6 +559,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "duplicated_servant": MessageLookupByLibrary.simpleMessage("2號機"),
     "duplicated_servant_duplicated": MessageLookupByLibrary.simpleMessage("2號機"),
     "duplicated_servant_primary": MessageLookupByLibrary.simpleMessage("初號機"),
+    "duplicated_servant_primary_plan_hint": MessageLookupByLibrary.simpleMessage("以初号机的规划为准。"),
     "edge_swipe_pop_gesture": MessageLookupByLibrary.simpleMessage("強制開啟側滑彈出頁面"),
     "edit": MessageLookupByLibrary.simpleMessage("編輯"),
     "effect_scope": MessageLookupByLibrary.simpleMessage("效果範圍"),
@@ -528,7 +593,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "error": MessageLookupByLibrary.simpleMessage("錯誤"),
     "error_no_data_found": MessageLookupByLibrary.simpleMessage("未找到數據文件"),
     "error_no_internet": MessageLookupByLibrary.simpleMessage("無網路連接"),
-    "error_required_app_version": m23,
+    "error_required_app_version": m25,
     "error_widget_hint": MessageLookupByLibrary.simpleMessage("錯誤! 請點擊返回 >_<"),
     "event": MessageLookupByLibrary.simpleMessage("活動"),
     "event_ap_cost_half": MessageLookupByLibrary.simpleMessage("AP消費減半"),
@@ -600,7 +665,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "ffo_same_svt": MessageLookupByLibrary.simpleMessage("同一從者"),
     "fgo_domus_aurea": MessageLookupByLibrary.simpleMessage("效率劇場"),
     "field_ai": MessageLookupByLibrary.simpleMessage("場地AI"),
-    "file_not_found_or_mismatched_hash": m24,
+    "file_not_found_or_mismatched_hash": m26,
     "filename": MessageLookupByLibrary.simpleMessage("檔案名"),
     "filter": MessageLookupByLibrary.simpleMessage("篩選"),
     "filter_atk_hp_type": MessageLookupByLibrary.simpleMessage("屬性"),
@@ -630,10 +695,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "gacha_draw_rate": MessageLookupByLibrary.simpleMessage("概率"),
     "gacha_image_overridden_hint": MessageLookupByLibrary.simpleMessage("卡池圖片可能由於重名被以下卡池覆蓋"),
     "gacha_prob_calc": MessageLookupByLibrary.simpleMessage("卡池機率計算"),
-    "gacha_prob_ce_pickup": m25,
+    "gacha_prob_ce_pickup": m27,
     "gacha_prob_custom_rate": MessageLookupByLibrary.simpleMessage("自訂機率"),
     "gacha_prob_precision_hint": MessageLookupByLibrary.simpleMessage("數值過大或過小時由於double精度問題造成計算結果不準確"),
-    "gacha_prob_svt_pickup": m26,
+    "gacha_prob_svt_pickup": m28,
     "gacha_svt_count_hint": MessageLookupByLibrary.simpleMessage(
       "均不包含活動四星和友情池四星。 \n持有:所持欄位和保管室裡從者寶具數的簡單加和，不包含已變還(販賣)\n總獲取數:包括所有歷史抽卡、「部分」自選，不包含無記名 靈基，包含已變還(販賣)。 \n詳情戳下方連結↓",
     ),
@@ -669,7 +734,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "growth_curve": MessageLookupByLibrary.simpleMessage("成長曲線"),
     "guda_female": MessageLookupByLibrary.simpleMessage("咕噠子"),
     "guda_male": MessageLookupByLibrary.simpleMessage("咕噠夫"),
-    "guessed_on_time_hint": m27,
+    "guessed_on_time_hint": m29,
     "help": MessageLookupByLibrary.simpleMessage("幫助"),
     "hide": MessageLookupByLibrary.simpleMessage("隱藏"),
     "hide_svt_plan_details": MessageLookupByLibrary.simpleMessage("隱藏規劃項目"),
@@ -749,6 +814,11 @@ class MessageLookup extends MessageLookupByLibrary {
       "請解壓文件至非系統目錄再重新啟動應用。\"C:\\\", \"C:\\Program Files\"等路徑為無效路徑.",
     ),
     "ios_app_path": MessageLookupByLibrary.simpleMessage("\"文件\"應用/我的iPhone/Chaldea"),
+    "ios_att_authorized": MessageLookupByLibrary.simpleMessage("已授权"),
+    "ios_att_denied": MessageLookupByLibrary.simpleMessage("已拒绝，仅展示非个性化广告"),
+    "ios_att_not_requested": MessageLookupByLibrary.simpleMessage("尚未请求"),
+    "ios_att_request": MessageLookupByLibrary.simpleMessage("允许追踪"),
+    "ios_att_title": MessageLookupByLibrary.simpleMessage("广告追踪（iOS）"),
     "item": MessageLookupByLibrary.simpleMessage("素材"),
     "item_already_exist_hint": m4,
     "item_apple": MessageLookupByLibrary.simpleMessage("蘋果"),
@@ -792,8 +862,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "limited_event": MessageLookupByLibrary.simpleMessage("限時活動"),
     "limited_time": MessageLookupByLibrary.simpleMessage("限時"),
     "link": MessageLookupByLibrary.simpleMessage("連結"),
-    "list_count_shown_all": m28,
-    "list_count_shown_hidden_all": m29,
+    "list_count_shown_all": m30,
+    "list_count_shown_hidden_all": m31,
     "list_end_hint": m6,
     "load_ffo_data": MessageLookupByLibrary.simpleMessage("載入FFO資料"),
     "local_team_save_no_replay_warning": MessageLookupByLibrary.simpleMessage("僅保存關卡和隊伍資訊，無法保存操作資訊"),
@@ -834,7 +904,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "main_story": MessageLookupByLibrary.simpleMessage("主線記錄"),
     "main_story_chapter": MessageLookupByLibrary.simpleMessage("章節"),
     "map_gimmicks": MessageLookupByLibrary.simpleMessage("小部件"),
-    "map_layer_n": m30,
+    "map_layer_n": m32,
     "map_show_fq_spots_only": MessageLookupByLibrary.simpleMessage("僅有Free Quest地點"),
     "map_show_header_image": MessageLookupByLibrary.simpleMessage("顯示標題圖"),
     "map_show_roads": MessageLookupByLibrary.simpleMessage("顯示道路"),
@@ -906,6 +976,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "open_in_browser": MessageLookupByLibrary.simpleMessage("在瀏覽器中打開"),
     "open_in_file_manager": MessageLookupByLibrary.simpleMessage("請用檔案管理器打開"),
     "open_settings": MessageLookupByLibrary.simpleMessage("前往設定"),
+    "opening_movie": MessageLookupByLibrary.simpleMessage("开场视频"),
     "opening_time": MessageLookupByLibrary.simpleMessage("開放時間"),
     "optional_event_passive": MessageLookupByLibrary.simpleMessage("可选活动技能"),
     "options": MessageLookupByLibrary.simpleMessage("選項"),
@@ -917,6 +988,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "paste": MessageLookupByLibrary.simpleMessage("貼上"),
     "paste_enemy_hint": MessageLookupByLibrary.simpleMessage("請先選擇一個關卡的敵人，打開選單並複製該敵人至剪貼簿"),
     "permanent": MessageLookupByLibrary.simpleMessage("永久"),
+    "personalized_ads": MessageLookupByLibrary.simpleMessage("个性化广告"),
+    "personalized_ads_desc": MessageLookupByLibrary.simpleMessage("关闭后仅展示非个性化广告。"),
     "pin_to_top": MessageLookupByLibrary.simpleMessage("置頂"),
     "plan": MessageLookupByLibrary.simpleMessage("規劃"),
     "plan_list_only_unlock_append": MessageLookupByLibrary.simpleMessage("僅已解鎖追加"),
@@ -937,8 +1010,37 @@ class MessageLookup extends MessageLookupByLibrary {
     "previous_card": MessageLookupByLibrary.simpleMessage("上一張"),
     "priority": MessageLookupByLibrary.simpleMessage("優先度"),
     "priority_tagging_hint": MessageLookupByLibrary.simpleMessage("建議備註不要太長, 否則可能顯示不全"),
+    "privacy_agree_desc": MessageLookupByLibrary.simpleMessage("同意隐私政策以启用附加功能"),
+    "privacy_and_feedback": MessageLookupByLibrary.simpleMessage("隐私与反馈"),
+    "privacy_center": MessageLookupByLibrary.simpleMessage("隐私与数据"),
+    "privacy_contact": MessageLookupByLibrary.simpleMessage("联系我们"),
+    "privacy_contact_desc": MessageLookupByLibrary.simpleMessage("我们将在 15 个工作日内回复隐私问题与投诉。"),
+    "privacy_data_switches": MessageLookupByLibrary.simpleMessage("数据与隐私"),
+    "privacy_open_settings_failed": MessageLookupByLibrary.simpleMessage("无法打开设置，请手动找到 Chaldea。"),
+    "privacy_permission_ad_identifiers": MessageLookupByLibrary.simpleMessage("广告标识与跟踪"),
+    "privacy_permission_ad_identifiers_desc": MessageLookupByLibrary.simpleMessage("广告相关能力；iOS 跟踪需系统授权。"),
+    "privacy_permission_files": MessageLookupByLibrary.simpleMessage("文件与存储"),
+    "privacy_permission_files_desc": MessageLookupByLibrary.simpleMessage("导入、导出及旧版 Android 图片保存。"),
+    "privacy_permission_network": MessageLookupByLibrary.simpleMessage("联网与网络状态"),
+    "privacy_permission_network_desc": MessageLookupByLibrary.simpleMessage("获取资料、图片及在线服务。"),
+    "privacy_permission_notifications": MessageLookupByLibrary.simpleMessage("通知与提醒"),
+    "privacy_permission_notifications_desc": MessageLookupByLibrary.simpleMessage("提醒尚未开放，保留相关声明。"),
+    "privacy_permission_other": MessageLookupByLibrary.simpleMessage("其他声明"),
+    "privacy_permission_other_desc": MessageLookupByLibrary.simpleMessage("声明存在不代表已授权或已使用。"),
+    "privacy_permission_phone": MessageLookupByLibrary.simpleMessage("电话状态"),
+    "privacy_permission_phone_desc": MessageLookupByLibrary.simpleMessage("广告相关声明，基础功能无需此权限。"),
+    "privacy_permissions": MessageLookupByLibrary.simpleMessage("权限使用说明"),
+    "privacy_permissions_and_services": MessageLookupByLibrary.simpleMessage("权限与第三方服务"),
+    "privacy_permissions_intro": MessageLookupByLibrary.simpleMessage("授权状态以系统设置为准。"),
+    "privacy_permissions_unverified": MessageLookupByLibrary.simpleMessage("暂无本版本完整的权限核查数据。"),
+    "privacy_policy": MessageLookupByLibrary.simpleMessage("隐私政策"),
+    "privacy_policy_version": MessageLookupByLibrary.simpleMessage("已同意的版本"),
+    "privacy_sdk_list": MessageLookupByLibrary.simpleMessage("第三方 SDK 清单"),
+    "privacy_your_rights": MessageLookupByLibrary.simpleMessage("你的权利"),
     "probability": MessageLookupByLibrary.simpleMessage("機率"),
     "probability_expectation": MessageLookupByLibrary.simpleMessage("期望"),
+    "product_analytics": MessageLookupByLibrary.simpleMessage("产品分析"),
+    "product_analytics_desc": MessageLookupByLibrary.simpleMessage("匿名的使用统计，用于改进功能。"),
     "progress": MessageLookupByLibrary.simpleMessage("進度"),
     "project_homepage": MessageLookupByLibrary.simpleMessage("項目首頁"),
     "quest": MessageLookupByLibrary.simpleMessage("關卡"),
@@ -956,17 +1058,18 @@ class MessageLookup extends MessageLookupByLibrary {
     "quest_fields": MessageLookupByLibrary.simpleMessage("場地"),
     "quest_fixed_drop": MessageLookupByLibrary.simpleMessage("固定掉落"),
     "quest_fixed_drop_short": MessageLookupByLibrary.simpleMessage("掉落"),
-    "quest_not_found_error": m31,
+    "quest_not_found_error": m33,
+    "quest_phase": MessageLookupByLibrary.simpleMessage("进度"),
     "quest_prefer_region": MessageLookupByLibrary.simpleMessage("首選區服"),
     "quest_prefer_region_hint": MessageLookupByLibrary.simpleMessage("若該關卡所屬活動在所選區服尚未開放，則預設顯示日服"),
     "quest_region_has_enemy_hint": MessageLookupByLibrary.simpleMessage("僅日服(2020/11之後)和美服(2020/12之後)可能含有敵方資料"),
     "quest_restriction": MessageLookupByLibrary.simpleMessage("編成限制"),
     "quest_reward": MessageLookupByLibrary.simpleMessage("通關獎勵"),
     "quest_reward_short": MessageLookupByLibrary.simpleMessage("獎勵"),
-    "quest_runs": m32,
+    "quest_runs": m34,
     "quest_timeline_sort_campaign_open": MessageLookupByLibrary.simpleMessage("AP消耗活動開放時間"),
     "quest_timeline_sort_quest_open": MessageLookupByLibrary.simpleMessage("關卡開放時間"),
-    "quest_version": m33,
+    "quest_version": m35,
     "quest_wave": MessageLookupByLibrary.simpleMessage("Wave"),
     "quit": MessageLookupByLibrary.simpleMessage("退出"),
     "raid_quest": MessageLookupByLibrary.simpleMessage("伐柱戰"),
@@ -981,7 +1084,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "raw_gacha_data": MessageLookupByLibrary.simpleMessage("原始卡池資料"),
     "raw_gacha_group": MessageLookupByLibrary.simpleMessage("原始卡池组"),
     "read_device_info": MessageLookupByLibrary.simpleMessage("讀取本設備參數"),
-    "recognizer_result_count": m34,
+    "recognizer_result_count": m36,
     "recorder_screenshot_current_view": MessageLookupByLibrary.simpleMessage("當前視窗"),
     "recorder_screenshot_full_view": MessageLookupByLibrary.simpleMessage("完整視窗"),
     "redownload": MessageLookupByLibrary.simpleMessage("重新下载"),
@@ -998,6 +1101,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "remove_from_blacklist": MessageLookupByLibrary.simpleMessage("移出黑名單"),
     "remove_mission": MessageLookupByLibrary.simpleMessage("刪除任務"),
     "rename": MessageLookupByLibrary.simpleMessage("重命名"),
+    "report_inappropriate_ad": MessageLookupByLibrary.simpleMessage("举报不当广告"),
     "rerun_event": MessageLookupByLibrary.simpleMessage("復刻活動"),
     "reset": MessageLookupByLibrary.simpleMessage("重置"),
     "reset_custom_ascension_icon": MessageLookupByLibrary.simpleMessage("重置自訂從者頭像"),
@@ -1091,7 +1195,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "skip_current_turn": MessageLookupByLibrary.simpleMessage("跳過當前回合"),
     "solution_battle_count": MessageLookupByLibrary.simpleMessage("次數"),
     "solution_target_count": MessageLookupByLibrary.simpleMessage("目標數"),
-    "solution_total_battles_ap": m35,
+    "solution_total_battles_ap": m37,
     "sort_order": MessageLookupByLibrary.simpleMessage("排序"),
     "sound_effect": MessageLookupByLibrary.simpleMessage("音效"),
     "special_reward_hide": MessageLookupByLibrary.simpleMessage("隱藏特殊報酬"),
@@ -1102,7 +1206,6 @@ class MessageLookup extends MessageLookupByLibrary {
     "sq_buy_pack_unit": MessageLookupByLibrary.simpleMessage("單"),
     "sq_fragment_convert": MessageLookupByLibrary.simpleMessage("21聖晶片=3聖晶石"),
     "sq_short": MessageLookupByLibrary.simpleMessage("石"),
-    "stage_opening_movie": MessageLookupByLibrary.simpleMessage("開場影片"),
     "start": MessageLookupByLibrary.simpleMessage("開始"),
     "statistics_title": MessageLookupByLibrary.simpleMessage("統計"),
     "story_ce": MessageLookupByLibrary.simpleMessage("劇情禮裝"),
@@ -1160,8 +1263,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "target": MessageLookupByLibrary.simpleMessage("目標"),
     "td_animation": MessageLookupByLibrary.simpleMessage("寶具演出"),
     "td_base_hits_hint": MessageLookupByLibrary.simpleMessage("同一寶具不同持有者可能擁有不同的色卡和Hit分布"),
-    "td_cardcolor_hint": m36,
-    "td_cardnp_hint": m37,
+    "td_cardcolor_hint": m38,
+    "td_cardnp_hint": m39,
     "td_rankup": MessageLookupByLibrary.simpleMessage("寶具強化"),
     "td_solver_simple_mode": MessageLookupByLibrary.simpleMessage("快速计算"),
     "td_solver_simple_mode_desc": MessageLookupByLibrary.simpleMessage("只计算最终再临"),
@@ -1197,7 +1300,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "time_start": MessageLookupByLibrary.simpleMessage("開始"),
     "tips": MessageLookupByLibrary.simpleMessage("小建議"),
     "toggle_dark_mode": MessageLookupByLibrary.simpleMessage("切換深色模式"),
-    "too_many_td5_svts_warning": m38,
+    "too_many_td5_svts_warning": m40,
     "tooltip_refresh_sliders": MessageLookupByLibrary.simpleMessage("刷新輪播圖"),
     "total": MessageLookupByLibrary.simpleMessage("總計"),
     "total_ap": MessageLookupByLibrary.simpleMessage("總AP"),
@@ -1234,7 +1337,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload_and_close_app_alert": MessageLookupByLibrary.simpleMessage("是否上傳資料再關閉?"),
     "upload_before_close_app": MessageLookupByLibrary.simpleMessage("關閉前上傳"),
     "upload_not_eligible_hint": MessageLookupByLibrary.simpleMessage("目前隊伍不滿足上傳條件:"),
-    "upload_paused": m39,
+    "upload_paused": m41,
     "upload_team_confirmation": MessageLookupByLibrary.simpleMessage(
       "確認上傳當前的隊伍?\n\n注意事項：(為了方便其他玩家檢索)\n- 請勿上傳關卡開放時未實裝的從者!!!\n- 請盡量降低隊伍配置(不必要的職階星圖、聖杯、被動技能、 寶具等級、未使用的後排從者等)以供他人參考。\n- 上傳的隊伍可能因數據格式更新/不相容等原因被移除。",
     ),
@@ -1275,6 +1378,11 @@ class MessageLookup extends MessageLookupByLibrary {
     "war_map": MessageLookupByLibrary.simpleMessage("地圖"),
     "warning": MessageLookupByLibrary.simpleMessage("警告"),
     "web_domain_choice_hint": MessageLookupByLibrary.simpleMessage("大陸地區請選擇國內節點\n網頁版僅推薦PC用戶使用，手機版網頁性能較差且bug較多如無故刷新"),
+    "withdraw_consent": MessageLookupByLibrary.simpleMessage("撤回隐私同意"),
+    "withdraw_consent_confirm": MessageLookupByLibrary.simpleMessage(
+      "撤回后，Chaldea 将停止为广告展示、崩溃诊断、产品分析等非基本功能处理你的数据；其余功能（含数据更新、云备份）不受影响。你可以随时重新同意。",
+    ),
+    "withdraw_consent_desc": MessageLookupByLibrary.simpleMessage("广告、崩溃诊断与产品分析将停止；其余功能不受影响。"),
     "words_separate": m12,
     "xapk_cancel_and_pick": MessageLookupByLibrary.simpleMessage("取消下载并选择"),
     "xapk_cancel_download_to_pick": MessageLookupByLibrary.simpleMessage("文件正在下载中。是否取消下载并改为选择本地文件？"),

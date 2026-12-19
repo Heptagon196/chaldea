@@ -11,6 +11,7 @@ import 'package:chaldea/widgets/widgets.dart';
 import '../_shared/faker_ui.dart';
 import '../runtime.dart';
 import 'coin_room.dart';
+import 'ex_room_shop.dart';
 import 'shop.dart';
 
 class ShopEventListPage extends StatelessWidget {
@@ -24,11 +25,12 @@ class ShopEventListPage extends StatelessWidget {
 
     children.add(
       ListTile(
-        title: Text('Shop ID'),
+        dense: true,
+        title: Text('${S.current.shop} ID'),
         trailing: IconButton(
           onPressed: () {
             InputCancelOkDialog.number(
-              title: 'Shop ID',
+              title: '${S.current.shop} ID',
               validate: (v) => v > 0,
               onSubmit: (value) async {
                 final shop = await showEasyLoading<NiceShop?>(() => AtlasApi.shop(value, region: runtime.region));
@@ -45,10 +47,59 @@ class ShopEventListPage extends StatelessWidget {
       ),
     );
 
+    children.add(
+      ListTile(
+        dense: true,
+        title: Text('${S.current.event} ID'),
+        trailing: IconButton(
+          onPressed: () {
+            InputCancelOkDialog.number(
+              title: '${S.current.event} ID',
+              validate: (v) => v > 0,
+              onSubmit: (value) async {
+                final region = runtime.region;
+                final event = region == .jp
+                    ? db.gameData.events[value]
+                    : await showEasyLoading<Event?>(() => AtlasApi.event(value, region: region));
+                if (!context.mounted) return;
+                if (event == null) {
+                  EasyLoading.showError('Event $value not found');
+                  return;
+                }
+                router.pushPage(
+                  UserShopsPage(
+                    runtime: runtime,
+                    title: event.lShortName.l.setMaxLines(1),
+                    shops: event.shop,
+                    event: event,
+                  ),
+                );
+              },
+            ).showDialog(context);
+          },
+          icon: Icon(Icons.edit),
+        ),
+      ),
+    );
+
     final now = DateTime.now().timestamp;
 
     const _kShownShopTypes = <ShopType>[.mana, .rarePri, .revivalItem, .exRoomShop];
     children.addAll([for (final shopType in _kShownShopTypes) _buildShopType(context, shopType)]);
+
+    final mstData = runtime.mstData;
+    if (mstData.isLoggedIn && (mstData.mstShopDaily.isNotEmpty || mstData.userShopDaily.isNotEmpty)) {
+      children.add(
+        ListTile(
+          dense: true,
+          leading: db.getIconImage(AssetURL.i.items(Items.dropBoxGoldIconId), width: 24, height: 24),
+          title: Text('${Transl.enums(ShopType.exRoomShop, (e) => e.shopType).l} (Daily)'),
+          trailing: Icon(DirectionalIcons.keyboard_arrow_forward(context)),
+          onTap: () => router.pushPage(ExRoomShopPage(runtime: runtime)),
+        ),
+      );
+    }
+
     children.add(
       ListTile(
         dense: true,

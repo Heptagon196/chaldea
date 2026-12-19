@@ -20,8 +20,12 @@ permissions:
   contents: read
 
 jobs:
+  build-web-views:
+    uses: ./.github/workflows/build-web-views.yml
+
   create-build:
     name: Create ${{ matrix.target }} build
+    needs: build-web-views
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -47,6 +51,12 @@ jobs:
     steps:
       - name: Checkout chaldea code
         uses: actions/checkout@v6
+
+      - name: Download bundled report
+        uses: actions/download-artifact@v8
+        with:
+          name: web-report-html
+          path: res/web
 
       - uses: subosito/flutter-action@v2
         with:
@@ -117,6 +127,14 @@ jobs:
       - run: dart ./scripts/patch_before_build.dart ${{ matrix.target }} ${{ github.ref }}
       - run: flutter pub get
 
+      - name: Check bundled report HTML
+        shell: bash
+        run: |
+          if [[ ! -f res/web/chaldea-report.html || ! -s res/web/chaldea-report.html ]]; then
+            echo '::error file=res/web/chaldea-report.html::Bundled report HTML is missing or empty'
+            exit 1
+          fi
+
       - name: Build release (non-android)
         if: matrix.target != 'android'
         run: flutter build ${{ matrix.build_target }} -v --release
@@ -125,7 +143,10 @@ jobs:
         if: matrix.target == 'android'
         run: |
           flutter build ${{ matrix.build_target }} -v --release --flavor=github
+          dart ./scripts/patch_before_build.dart android-play
+          flutter pub get
           flutter build appbundle -v --release --flavor=play
+          dart ./scripts/verify_aab_16kb.dart build/app/outputs/bundle/playRelease/app-play-release.aab
 
       # Package the build.
       - name: Copy VC redistributables to release directory for Windows
@@ -212,6 +233,8 @@ jobs:
         run: echo "date=$(/bin/date -u +"%Y/%m/%d %H:%M:%S %Z")" >> $GITHUB_OUTPUT
 
       - uses: actions/download-artifact@v8
+        with:
+          pattern: chaldea-*
       - name: Move to dist & create checksums
         run: |
           ls -l -R

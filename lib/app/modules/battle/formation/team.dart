@@ -13,6 +13,9 @@ class TeamSetupCard extends StatefulWidget {
   final bool enableEdit;
   final bool showEmptyBackup;
   final VoidCallback? onChanged;
+  final PreferPlayerSvtDataSource? playerSvtSource;
+  final String? Function(PlayerSvtData playerSvtData)? svtInfoBuilder;
+  final String? Function(SvtEquipData equip, SvtEquipTarget target)? ceInfoBuilder;
 
   const TeamSetupCard({
     super.key,
@@ -22,6 +25,9 @@ class TeamSetupCard extends StatefulWidget {
     this.enableEdit = true,
     this.showEmptyBackup = true,
     this.onChanged,
+    this.playerSvtSource,
+    this.svtInfoBuilder,
+    this.ceInfoBuilder,
   });
 
   @override
@@ -67,6 +73,7 @@ class _TeamSetupCardState extends State<TeamSetupCard> {
                     playerSvtData: svt,
                     playerRegion: widget.playerRegion,
                     questPhase: widget.quest,
+                    playerSvtSource: widget.playerSvtSource,
                     onChanged: () {
                       if (mounted) setState(() {});
                       widget.onChanged?.call();
@@ -74,6 +81,8 @@ class _TeamSetupCardState extends State<TeamSetupCard> {
                     onDragSvt: widget.enableEdit ? (svtFrom) => onDrag(svtFrom, svt, false) : null,
                     onDragCE: widget.enableEdit ? (svtFrom) => onDrag(svtFrom, svt, true) : null,
                     enableEdit: widget.enableEdit,
+                    svtInfoBuilder: widget.svtInfoBuilder,
+                    ceInfoBuilder: widget.ceInfoBuilder,
                   ),
                 ),
             ],

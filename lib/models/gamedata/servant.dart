@@ -11,6 +11,7 @@ import '../userdata/userdata.dart';
 import '_helper.dart';
 import 'common.dart';
 import 'const_data.dart';
+import 'constants.dart';
 import 'game_card.dart';
 import 'individuality.dart';
 import 'item.dart';
@@ -566,6 +567,15 @@ class Servant extends BasicServant {
     return const <int, int>{0: 0, 1: 0, 2: 1, 3: 3, 4: 4}[dispLimitCount] ?? dispLimitCount;
   }
 
+  static int getBaseSvtId(int svtId) {
+    return db.gameData.entities[svtId]?.type == SvtType.svtMaterialTd ? svtId - 1 : svtId;
+  }
+
+  static int? getMaterialTdSvtId(int baseSvtId) {
+    final materialSvtId = baseSvtId + 1;
+    return db.gameData.entities[materialSvtId]?.type == SvtType.svtMaterialTd ? materialSvtId : null;
+  }
+
   // not limitCount=0-4
   String? ascendIcon(int ascOrCostumeIdOrCharaId, {int? transformVal, bool bordered = true}) {
     if (id == kSuperAokoSvtId) {
@@ -781,12 +791,14 @@ class Servant extends BasicServant {
     Map<int, LvlUpMaterial> materials = {};
     final costs = db.gameData.constData.svtGrailCost[rarity];
     if (costs != null) {
+      // NPC/special servants have no coin data, so coins can be omitted.
+      final coinItem = coin?.item;
       for (final endLv in costs.keys) {
         if (collectionNo == 1 && endLv <= 2) continue;
         materials[endLv - 1] = LvlUpMaterial(
           items: [
             ItemAmount(amount: 1, item: Items.grail),
-            if (lvMax + costs[endLv]!.addLvMax > 100) ItemAmount(amount: 30, item: coin!.item),
+            if (coinItem != null && lvMax + costs[endLv]!.addLvMax > 100) ItemAmount(amount: 30, item: coinItem),
           ],
           qp: costs[endLv]!.qp,
         );
@@ -852,6 +864,24 @@ class Servant extends BasicServant {
       curTotal: curTotal,
       nextTotal: nextTotal,
     );
+  }
+
+  int? bondValueAtLevel(int level) => level == 0 ? 0 : bondGrowth.getOrNull(level - 1);
+
+  int bondLevelForValue(int value) {
+    int level = 0;
+    for (final threshold in bondGrowth.take(kBondLvMax)) {
+      if (value < threshold) break;
+      level++;
+    }
+    return level;
+  }
+
+  ({int min, int max})? bondValueRangeForLimit(int limit) {
+    final lower = bondValueAtLevel(limit == kBondLvDefaultMax ? 0 : limit - 1);
+    final upper = bondValueAtLevel(limit);
+    if (lower == null || upper == null) return null;
+    return (min: lower, max: upper);
   }
 
   // read-only, don't use for battle

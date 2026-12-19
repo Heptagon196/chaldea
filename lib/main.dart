@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:chaldea/app/tools/app_window.dart';
 import 'package:chaldea/packages/home_widget.dart';
 
+import 'app/app.dart';
 import 'app/chaldea.dart';
 import 'app/tools/gamedata_loader.dart';
 import 'app/modules/common/blank_page.dart';
@@ -53,13 +54,18 @@ void main() async {
   try {
     await _initiateCommon();
     await db.initiate();
-    AppAnalysis.instance.initiate();
+    final privacy = db.settings.display.privacy;
+    rootRouter.appState.consentPending = privacy.needsConsent;
+    if (privacy.consentSatisfied && privacy.analyticsEnabled) {
+      AppAnalysis.instance.initiate();
+    }
     // Silent migration of legacy Worker tokens now runs in
     // _ChaldeaState.afterFirstLayout() — after the first frame renders, so the
     // user never sees a black screen and the app stays interactive.
     catcherOptions = CatcherUtil.getOptions(
       logPath: db.paths.crashLog,
       feedbackHandler: ServerFeedbackHandler(
+        requireConsent: true,
         screenshotController: db.runtimeData.screenshotController,
         screenshotPath: joinPaths(db.paths.tempDir, 'crash.jpg'),
         attachments: [db.paths.appLog, db.paths.crashLog, db.paths.userDataPath],

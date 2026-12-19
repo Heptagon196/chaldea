@@ -162,6 +162,8 @@ class User {
   /// (normal/ascension/skill/special/coin). Stale by design until the user becomes current again.
   Map<int, int> itemsLeft;
 
+  Map<int, EventItemCalcParams> eventItemCalc;
+
   Map<int, CraftStatus> craftEssences;
   Map<int, CmdCodeStatus> cmdCodes;
   Map<int, int> mysticCodes;
@@ -191,6 +193,7 @@ class User {
     int curSvtPlanNo = 0,
     Map<int, int>? items,
     Map<int, int>? itemsLeft,
+    Map<int, EventItemCalcParams>? eventItemCalc,
     Map<int, CraftStatus>? craftEssences,
     Map<int, CmdCodeStatus>? cmdCodes,
     Map<int, int>? mysticCodes,
@@ -210,6 +213,7 @@ class User {
        _curSvtPlanNo = curSvtPlanNo.clamp(0, kSvtPlanMaxNum - 1),
        items = items ?? {},
        itemsLeft = itemsLeft ?? {},
+       eventItemCalc = eventItemCalc ?? {},
        craftEssences = craftEssences ?? {},
        cmdCodes = cmdCodes ?? {},
        mysticCodes = mysticCodes ?? {},
@@ -269,15 +273,13 @@ class User {
       plans.add(UserPlan());
     }
     curSvtPlanNo = curSvtPlanNo.clamp2(0, plans.length - 1);
+    Servant? findServant(int no) => db.gameData.servantsNoDup[dupServantMapping[no] ?? no];
     for (final (collectionNo, status) in servants.items) {
-      status.validate(db.gameData.servantsWithDup[collectionNo]);
-    }
-    for (final key in servants.keys) {
-      servants[key]!.validate(db.gameData.servantsWithDup[key]);
+      status.validate(findServant(collectionNo));
     }
     for (final group in plans) {
       for (final plan in group.servants.entries) {
-        plan.value.validate(servants[plan.key]?.cur, db.gameData.servantsWithDup[plan.key]);
+        plan.value.validate(servants[plan.key]?.cur, findServant(plan.key));
       }
     }
     craftEssences.forEach((key, value) {
@@ -307,6 +309,7 @@ class User {
       plan.sort();
     }
     items = sortDict(items);
+    eventItemCalc = sortDict(eventItemCalc);
     craftEssences = sortDict(craftEssences);
     mysticCodes = sortDict(mysticCodes);
     cmdCodes = sortDict(cmdCodes);
@@ -340,8 +343,11 @@ class SvtStatus {
   SvtPlan cur;
   int priority; //1-5
 
-  /// current bond, 5.5=5
+  /// Current bond level, rounded down.
   int bond;
+
+  /// Cumulative points. Older saves are filled in once the servant's curve is loaded.
+  int bondValue;
   List<int?> equipCmdCodes;
   // 0~25 -> 0~500
   List<int>? cmdCardStrengthen;
@@ -351,6 +357,7 @@ class SvtStatus {
     SvtPlan? cur,
     this.priority = 1,
     this.bond = 0,
+    this.bondValue = 0,
     List<int?>? equipCmdCodes,
     List<int>? cmdCardStrengthen,
     this.grandSvt = false,
@@ -366,10 +373,37 @@ class SvtStatus {
 
   bool get isReachBondLimit => bond >= cur.bondLimit;
 
+  static int bondLimitForLevel(int level, int preferredLimit) {
+    final minLimit = max(level, kBondLvDefaultMax);
+    final maxLimit = min(kBondLvMax, max(level + 1, kBondLvDefaultMax));
+    return preferredLimit.clamp(minLimit, maxLimit);
+  }
+
+  int? bondNext(Servant svt) {
+    if (bond >= kBondLvMax) return 0;
+    final threshold = svt.bondValueAtLevel(bond + 1);
+    if (threshold == null || threshold <= bondValue) return null;
+    return threshold - bondValue;
+  }
+
+  void validateBond([Servant? svt]) {
+    bond = bond.clamp(0, kBondLvMax);
+    cur.bondLimit = bondLimitForLevel(bond, cur.bondLimit);
+    if (svt == null || svt.bondGrowth.isEmpty) return;
+    final minValue = svt.bondValueAtLevel(bond);
+    if (minValue == null) return;
+    final nextValue = bond < kBondLvMax ? svt.bondValueAtLevel(bond + 1) : null;
+    final limitValue = svt.bondValueAtLevel(cur.bondLimit);
+    if (bondValue < minValue ||
+        (nextValue != null && bondValue >= nextValue) ||
+        (limitValue != null && bondValue > limitValue)) {
+      bondValue = minValue;
+    }
+  }
+
   void validate([Servant? svt]) {
-    bond = bond.clamp2(0, kBondLvMax);
+    validateBond(svt);
     priority = priority.clamp2(1, 5);
-    cur.bondLimit = cur.bondLimit.clamp2(max(bond, kBondLvDefaultMax), kBondLvMax);
     cur.validate(null, svt);
     // equipCmdCodes
     if (cmdCardStrengthen != null) {
@@ -448,6 +482,60 @@ class UserPlan {
     mainStories = sortDict(mainStories);
     tickets = sortDict(tickets);
     classBoards = sortDict(classBoards);
+  }
+}
+
+// key: warId
+@JsonSerializable()
+class EventItemCalcParams {
+  Map<int, int> itemCounts;
+  List<QuestBonusPlan> bonusPlans;
+
+  EventItemCalcParams({Map<int, int>? itemCounts, List<QuestBonusPlan>? bonusPlans})
+    : itemCounts = itemCounts ?? {},
+      bonusPlans = bonusPlans ?? [];
+
+  factory EventItemCalcParams.fromJson(Map<String, dynamic> json) => _$EventItemCalcParamsFromJson(json);
+
+  Map<String, dynamic> toJson() => _$EventItemCalcParamsToJson(this);
+}
+
+@JsonSerializable()
+class QuestBonusPlan {
+  bool enabled = true;
+  int questId;
+  int index;
+  String name;
+  Map<int, int> bonus = {};
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  int ap = 999999;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  QuestDropData drops = QuestDropData();
+
+  QuestBonusPlan({this.enabled = true, this.questId = 0, this.index = 0, this.name = "", Map<int, int>? bonus})
+    : bonus = bonus ?? {};
+
+  int getBonus(int itemId) => bonus[itemId] ?? 0;
+
+  factory QuestBonusPlan.fromJson(Map<String, dynamic> json) => _$QuestBonusPlanFromJson(json);
+
+  Map<String, dynamic> toJson() => _$QuestBonusPlanToJson(this);
+
+  String getName({bool withName = true, bool withLv = false}) {
+    String s = Quest.getName(questId);
+    final quest = db.gameData.quests[questId];
+    if (withLv && quest != null) s = 'Lv.${quest.recommendLv} $s';
+    if (index == 0) return s;
+    s += ' @$index';
+    if (withName && name.isNotEmpty) s += ' ($name)';
+    return s;
+  }
+
+  QuestBonusPlan copy(int index) {
+    return QuestBonusPlan(enabled: enabled, questId: questId, index: index, bonus: Map.of(bonus))
+      ..ap = ap
+      ..drops = drops;
   }
 }
 
@@ -543,13 +631,15 @@ class SvtPlan {
   int getFouAtk() {
     if (fouAtk5 > 0) return 2000 + fouAtk5 * 100;
     if (fouAtk4 > 0) return 1000 + fouAtk4 * 20;
-    return fouHp3 * 50;
+    return fouAtk3 * 50;
   }
 
   void validate([SvtPlan? lower, Servant? svt]) {
     if (svt != null && svt.type == SvtType.enemyCollectionDetail) {
       favorite = false;
     }
+    // A transform can share the base servant's plan while omitting its progression data.
+    if (svt?.collectionNo == 0) svt = null;
     ascension = ascension.clamp2(lower?.ascension ?? 0, 4);
     for (int i = 0; i < skills.length; i++) {
       skills[i] = skills[i].clamp2(lower?.skills[i] ?? 1, 10);
@@ -558,7 +648,8 @@ class SvtPlan {
       appendSkills[i] = appendSkills[i].clamp2(lower?.appendSkills[i] ?? 0, 10);
     }
     if (svt != null) {
-      costumes.removeWhere((key, value) => !svt.costumesForPlan.keys.contains(key));
+      final availableCostumes = svt.costumesForPlan;
+      costumes.removeWhere((key, value) => !availableCostumes.containsKey(key));
     }
     for (final id in costumes.keys.toList()) {
       costumes[id] = costumes[id] == 1 ? 1 : 0;

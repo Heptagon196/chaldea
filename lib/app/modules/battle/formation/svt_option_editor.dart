@@ -122,43 +122,15 @@ class _ServantOptionEditPageState extends State<ServantOptionEditPage> {
           });
         },
       ),
-      SliderWithPrefix(
+      FouSlider(
         label: 'ATK ${S.current.foukun}',
-        min: 0,
-        max: 3000,
         value: playerSvtData.atkFou,
-        // division: 200,
-        valueFormatter: (v) => '+$v',
-        onChange: (v) {
-          _updateState(() {
-            int v2 = (v / 10).round();
-            if (v2 > 200) {
-              v2 = v2 ~/ 10 * 10;
-            } else if (v2 > 100) {
-              v2 = v2 ~/ 2 * 2;
-            }
-            playerSvtData.atkFou = v2 * 10;
-          });
-        },
+        onChange: (v) => _updateState(() => playerSvtData.atkFou = v),
       ),
-      SliderWithPrefix(
+      FouSlider(
         label: 'HP ${S.current.foukun}',
-        min: 0,
-        max: 3000,
         value: playerSvtData.hpFou,
-        // division: 200,
-        valueFormatter: (v) => '+$v',
-        onChange: (v) {
-          _updateState(() {
-            int v2 = (v / 10).round();
-            if (v2 > 200) {
-              v2 = v2 ~/ 10 * 10;
-            } else if (v2 > 100) {
-              v2 = v2 ~/ 2 * 2;
-            }
-            playerSvtData.hpFou = v2 * 10;
-          });
-        },
+        onChange: (v) => _updateState(() => playerSvtData.hpFou = v),
       ),
     ];
     final activeSkills = [
@@ -210,6 +182,7 @@ class _ServantOptionEditPageState extends State<ServantOptionEditPage> {
                 ..add(activeSkills.getOrNull(index) ?? const SizedBox.shrink())
                 ..add(appendSkills.getOrNull(index) ?? const SizedBox.shrink());
             }
+            if (children.length.isOdd) children.add(const SizedBox.shrink());
             break;
         }
         return children.map((e) => Responsive(small: 12, middle: 6, child: e)).toList();
@@ -545,15 +518,18 @@ class _ServantOptionEditPageState extends State<ServantOptionEditPage> {
           child: Text(ascensionText, textScaler: const TextScaler.linear(0.9)),
         ),
         onPressed: () async {
-          if (!enableEdit) return;
-          showDialog(
+          final slot = playerSvtData;
+          final baseSvt = slot.svt;
+          final displaySvt = slot.dispSvt;
+          if (!enableEdit || baseSvt == null || displaySvt == null) return;
+          final selectedLimit = await showDialog<int>(
             context: context,
             useRootNavigator: false,
             builder: (context) {
               final List<Widget> children = [];
               void _addOne(int limitCount, String name, String? icon) {
                 if (icon == null) return;
-                final borderedIcon = dispSvt.shouldBordered ? dispSvt.bordered(icon) : icon;
+                final borderedIcon = displaySvt.shouldBordered ? displaySvt.bordered(icon) : icon;
                 children.add(
                   ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -564,45 +540,22 @@ class _ServantOptionEditPageState extends State<ServantOptionEditPage> {
                       errorWidget: (context, url, error) => CachedImage(imageUrl: Atlas.common.unknownEnemyIcon),
                     ),
                     title: Text(name, textScaler: const TextScaler.linear(0.9)),
-                    onTap: () {
-                      for (final skillNum in kActiveSkillNums) {
-                        final List<NiceSkill> previousShownSkills = BattleUtils.getShownSkills(
-                          dispSvt,
-                          playerSvtData.limitCount,
-                          skillNum,
-                        );
-                        final List<NiceSkill> shownSkills = BattleUtils.getShownSkills(dispSvt, limitCount, skillNum);
-                        if (!listEquals(previousShownSkills, shownSkills)) {
-                          playerSvtData.skills[skillNum - 1] = shownSkills.lastOrNull;
-                          logger.d('Changing skill ID: ${playerSvtData.skills[skillNum - 1]?.id}');
-                        }
-                      }
-
-                      final List<NiceTd> previousShownTds = BattleUtils.getShownTds(dispSvt, playerSvtData.limitCount);
-                      final List<NiceTd> shownTds = BattleUtils.getShownTds(dispSvt, limitCount);
-                      playerSvtData.limitCount = limitCount;
-                      if (!listEquals(previousShownTds, shownTds)) {
-                        playerSvtData.td = shownTds.last;
-                        logger.d('Capping npId: ${playerSvtData.td?.id}');
-                      }
-                      Navigator.pop(context);
-                      _updateState(() {});
-                    },
+                    onTap: () => Navigator.pop(context, limitCount),
                   ),
                 );
               }
 
-              final List<int> limitCounts = {0, ...?dispSvt.extraAssets.faces.ascension?.keys}.toList();
+              final List<int> limitCounts = {0, ...?displaySvt.extraAssets.faces.ascension?.keys}.toList();
               for (final limitCount in limitCounts) {
-                _addOne(limitCount, '${S.current.ascension_stage} $limitCount', dispSvt.ascendIcon(limitCount));
+                _addOne(limitCount, '${S.current.ascension_stage} $limitCount', displaySvt.ascendIcon(limitCount));
               }
 
-              final costumeCharaIds = dispSvt.extraAssets.faces.costume?.keys.toList() ?? [];
+              final costumeCharaIds = displaySvt.extraAssets.faces.costume?.keys.toList() ?? [];
               for (final charaId in costumeCharaIds) {
                 _addOne(
                   charaId,
-                  dispSvt.costume[charaId]?.lName.l ?? '${S.current.costume} $charaId',
-                  dispSvt.ascendIcon(charaId),
+                  displaySvt.costume[charaId]?.lName.l ?? '${S.current.costume} $charaId',
+                  displaySvt.ascendIcon(charaId),
                 );
               }
 
@@ -615,6 +568,30 @@ class _ServantOptionEditPageState extends State<ServantOptionEditPage> {
               );
             },
           );
+          if (!mounted || selectedLimit == null || !enableEdit) return;
+          // The editable slot may have been cleared or replaced while the dialog was open.
+          if (!identical(playerSvtData, slot) ||
+              !identical(slot.svt, baseSvt) ||
+              !identical(slot.dispSvt, displaySvt)) {
+            return;
+          }
+          _updateState(() {
+            for (final skillNum in kActiveSkillNums) {
+              final previousShownSkills = BattleUtils.getShownSkills(displaySvt, slot.limitCount, skillNum);
+              final shownSkills = BattleUtils.getShownSkills(displaySvt, selectedLimit, skillNum);
+              if (!listEquals(previousShownSkills, shownSkills)) {
+                slot.skills[skillNum - 1] = shownSkills.lastOrNull;
+                logger.d('Changing skill ID: ${slot.skills[skillNum - 1]?.id}');
+              }
+            }
+            final previousShownTds = BattleUtils.getShownTds(displaySvt, slot.limitCount);
+            final shownTds = BattleUtils.getShownTds(displaySvt, selectedLimit);
+            slot.limitCount = selectedLimit;
+            if (!listEquals(previousShownTds, shownTds)) {
+              slot.td = shownTds.lastOrNull;
+              logger.d('Capping npId: ${slot.td?.id}');
+            }
+          });
         },
       ),
     );
@@ -791,12 +768,56 @@ class _ServantOptionEditPageState extends State<ServantOptionEditPage> {
     classStatTypes.remove(0);
     classStatTypes.sort();
 
+    final data = playerSvtData.classBoardData;
+    void updateBoards({required bool fill}) {
+      setState(() {
+        data.classBoardSquares.clear();
+        if (!fill || playerSvtData.grandSvt) {
+          data.grandClassBoardSquares.clear();
+          data.classStatistics.clear();
+        }
+        if (fill) {
+          if (baseClassBoard != null) {
+            data.classBoardSquares.addAll(ClassBoardPlan.full(baseClassBoard).enhancedSquares);
+          }
+          if (grandBoard != null && playerSvtData.grandSvt) {
+            data.grandClassBoardSquares.addAll(ClassBoardPlan.full(grandBoard).enhancedSquares);
+            for (final type in classStatTypes) {
+              data.getClassStatistic(type, dispSvt.classId).typeVal = _getMaxCounts(type).single.toInt();
+            }
+          }
+        }
+      });
+    }
+
     return TileGroup(
       header: S.current.class_board,
       children: [
-        if (baseClassBoard != null) _buildBoard(baseClassBoard, playerSvtData.classBoardData.classBoardSquares),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Row(
+            mainAxisAlignment: .center,
+            spacing: 8,
+            children: [
+              TextButton(
+                style: kTextButtonDenseStyle,
+                onPressed: () => updateBoards(fill: false),
+                child: Text(S.current.clear),
+              ),
+              TextButton(
+                style: kTextButtonDenseStyle,
+                onPressed: classStatTypes.every((type) => _getMaxCounts(type).length == 1)
+                    ? () => updateBoards(fill: true)
+                    : null,
+                child: const Text("MAX"),
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1, thickness: 0.5, indent: 16, endIndent: 16),
+        if (baseClassBoard != null) _buildBoard(baseClassBoard, data.classBoardSquares),
         if (grandBoard != null && playerSvtData.grandSvt) ...[
-          _buildBoard(grandBoard, playerSvtData.classBoardData.grandClassBoardSquares),
+          _buildBoard(grandBoard, data.grandClassBoardSquares),
           DividerWithTitle(
             indent: 16,
             titleWidget: Text.rich(
@@ -805,38 +826,6 @@ class _ServantOptionEditPageState extends State<ServantOptionEditPage> {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
-          ),
-          Row(
-            mainAxisAlignment: .center,
-            spacing: 8,
-            children: [
-              TextButton(
-                style: kTextButtonDenseStyle,
-                onPressed: () {
-                  setState(() {
-                    playerSvtData.classBoardData.classStatistics.clear();
-                  });
-                },
-                child: Text(S.current.clear),
-              ),
-              TextButton(
-                style: kTextButtonDenseStyle,
-                onPressed: classStatTypes.every((type) => _getMaxCounts(type).length == 1)
-                    ? () {
-                        setState(() {
-                          playerSvtData.classBoardData.classStatistics.clear();
-                          for (final type in classStatTypes) {
-                            playerSvtData.classBoardData
-                                .getClassStatistic(type, dispSvt.classId)
-                                .typeVal = _getMaxCounts(type).single
-                                .toInt();
-                          }
-                        });
-                      }
-                    : null,
-                child: Text("MAX"),
-              ),
-            ],
           ),
           for (final type in classStatTypes) _buildTypeVal(type),
         ],

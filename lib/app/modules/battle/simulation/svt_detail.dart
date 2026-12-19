@@ -378,7 +378,7 @@ class _BattleSvtDetailState extends State<BattleSvtDetail> with SingleTickerProv
         ),
     ];
     if (valueSpans.isEmpty) valueSpans.add(const TextSpan(text: ' - '));
-    final bool showActor = buff.vals.OnField == 1;
+    final bool showActor = buff.vals.isOnField;
     final buffName = buff.buff.name.isEmpty
         ? FuncDescriptor.buildBasicFuncText(
             NiceFunction(
@@ -424,15 +424,12 @@ class _BattleSvtDetailState extends State<BattleSvtDetail> with SingleTickerProv
             context: context,
             useRootNavigator: false,
             builder: (context) {
-              return Theme(
-                data: ThemeData.light(),
-                child: SimpleConfirmDialog(
-                  title: const Text('Data Vals'),
-                  content: JsonViewer(vals, defaultOpen: true),
-                  scrollable: true,
-                  showCancel: false,
-                  contentPadding: const EdgeInsetsDirectional.fromSTEB(10.0, 10.0, 12.0, 24.0),
-                ),
+              return SimpleConfirmDialog(
+                title: const Text('Data Vals'),
+                content: JsonViewer(vals, defaultOpen: true),
+                scrollable: true,
+                showCancel: false,
+                contentPadding: const EdgeInsetsDirectional.fromSTEB(10.0, 10.0, 12.0, 24.0),
               );
             },
           );
@@ -510,7 +507,7 @@ class BattleBuffIcon extends StatelessWidget {
     }
 
     child = Container(
-      decoration: buff.irremovable || buff.vals.SetPassiveFrame == 1
+      decoration: buff.irremovable || buff.vals.isSetPassiveFrame
           ? BoxDecoration(
               border: Border.all(color: Theme.of(context).hintColor),
               borderRadius: BorderRadius.circular(size * 0.1),

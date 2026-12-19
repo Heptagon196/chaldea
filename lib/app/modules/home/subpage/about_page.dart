@@ -12,6 +12,7 @@ import 'package:chaldea/generated/l10n.dart';
 import 'package:chaldea/models/db.dart';
 import 'package:chaldea/packages/app_info.dart';
 import 'package:chaldea/packages/file_plus/file_plus.dart';
+import 'package:chaldea/packages/logger.dart';
 import 'package:chaldea/packages/platform/platform.dart';
 import 'package:chaldea/utils/utils.dart';
 import 'package:chaldea/widgets/widgets.dart';
@@ -69,7 +70,7 @@ class _AboutPageState extends State<AboutPage> {
               icon: SizedBox(height: 120, child: Image.asset('res/img/launcher_icon/app_icon_logo.png', height: 120)),
               legalese: 'Copyright © $kCopyrightYear cc.narumi.\nAll rights reserved.',
               debugInfo:
-                  'UUID\n${AppInfo.uuid}\n'
+                  'UUID\n${AppInfo.storedUuid}\n'
                   'Size: ${size.width.toInt()}×${size.height.toInt()} [×$devicePixelRatio]',
               onDoubleTap: () {
                 pressTimes += 1;
@@ -77,10 +78,12 @@ class _AboutPageState extends State<AboutPage> {
                   pressTimes = 0;
                   db.runtimeData.enableDebugTools = true;
                   EasyLoading.showInfo("Enabled Test Mode!");
+                  logger.i('Enable debug mode on runtime');
                 } else if (pressTimes == 10) {
                   final fp = FilePlus(joinPaths(db.paths.appPath, '.debug'));
                   fp.writeAsString(calcMd5(AppInfo.uuid));
                   EasyLoading.showInfo('Debug on, restart');
+                  logger.i('Enable debug mode on device');
                 }
                 EasyDebounce.debounce('enable-debug-mode', Duration(milliseconds: 500), () => pressTimes = 0);
               },
@@ -89,7 +92,7 @@ class _AboutPageState extends State<AboutPage> {
                   db.runtimeData.enableDebugTools = true;
                   Future.delayed(const Duration(seconds: 1), db.notifyAppUpdate);
                 });
-                await Clipboard.setData(ClipboardData(text: AppInfo.uuid));
+                await Clipboard.setData(ClipboardData(text: AppInfo.storedUuid));
                 EasyLoading.showToast('UUID ${S.current.copied}');
               },
             ),
