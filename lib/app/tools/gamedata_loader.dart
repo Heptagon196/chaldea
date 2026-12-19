@@ -267,15 +267,19 @@ class GameDataLoader {
       if (_file.existsSync()) {
         bytes = await _phase(run, 'gamedata.file.read', _file.readAsBytes, detail: fv.filename);
       }
-      // tier 1: gameDir, either full or minified (size, hash) pair
+      // tier 1: gameDir, either full or minified (size, hash) pair.
+      // Files in gameDir were already hash-verified at commit time, so offline cache startup
+      // can use fast O(1) size checks instead of re-hashing ~30MB on the JS thread every launch.
+      final bool fastOfflineSizeMatch =
+          offline && bytes != null && (bytes.length == fv.size || bytes.length == fv.minSize);
       bool valid =
           bytes != null &&
-          (!db.settings.network.checkDataHash ||
+          (fastOfflineSizeMatch ||
+              !db.settings.network.checkDataHash ||
               await _phase(
                 run,
                 'gamedata.file.check',
                 () => checkFileVersion(bytes!, fv, scope: run.workers),
-
                 detail: fv.filename,
               ));
       if (!valid) {
@@ -381,15 +385,15 @@ class GameDataLoader {
         }
       }, detail: fv.filename);
 
-      // print('loaded ${fv.filename}');
-      await Future.delayed(Duration(milliseconds: 200));
+      // Avoid sleeping 200ms x 79 files when reading already-cached local data.
+      await Future.delayed(offline ? Duration.zero : const Duration(milliseconds: 50));
       run.check();
       finished += 1;
       progress.value = finished / (newVersion.files.length + 0.1);
     }
 
     List<Future> futures = [];
-    final _pool = Pool(AppInfo.isDebugOn ? (offline ? 30 : 5) : (offline ? 5 : 3));
+    final _pool = Pool(AppInfo.isDebugOn ? (offline ? 30 : 5) : (offline ? 10 : 4));
     Map<String, String> keys = {
       // keep list
       // 'servants': 'collectionNo',

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../models/db.dart';
 import 'logger.dart';
@@ -11,7 +12,11 @@ class _NetworkStat {
 
   bool get available =>
       db.settings.network.forceOnline ||
-      (_connectivity != null && _connectivity!.any((e) => e != ConnectivityResult.none));
+      (kIsWeb
+          ? (_connectivity == null ||
+              _connectivity!.isEmpty ||
+              _connectivity!.any((e) => e != ConnectivityResult.none))
+          : (_connectivity != null && _connectivity!.any((e) => e != ConnectivityResult.none)));
 
   bool get unavailable => !available;
 

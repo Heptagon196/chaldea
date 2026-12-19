@@ -118,7 +118,7 @@ Future<void> _initiateCommon({bool embedded = false}) async {
       yield LicenseEntryWithLineBreaks([entry.key], license);
     }
   });
-  network.init();
+  await network.init().timeout(const Duration(seconds: 2), onTimeout: () {});
   if (!kIsWeb) {
     HttpOverrides.global = CustomHttpOverrides();
   }

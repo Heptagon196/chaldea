@@ -8,6 +8,7 @@ import 'package:chaldea/fgaa/appearance.dart';
 import 'package:chaldea/generated/l10n.dart';
 import 'package:chaldea/models/models.dart';
 import 'package:chaldea/packages/file_plus/file_plus.dart';
+import 'package:chaldea/packages/logger.dart';
 import 'package:chaldea/packages/network.dart';
 import 'package:chaldea/utils/extension.dart';
 import 'package:chaldea/utils/img_util.dart';
@@ -62,11 +63,14 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
       if (hasCache && !db.settings.network.updateDataBeforeStart) {
         // Cache-first startup: load immediately from IndexedDB/local disk, then check updates silently in background.
         onlineUpdate = false;
-        needBackgroundUpdate = db.settings.network.autoUpdateData && network.available;
+        needBackgroundUpdate = db.settings.network.autoUpdateData;
       } else {
-        onlineUpdate = network.available;
+        // First launch without cache (or user explicitly opted into pre-start updates):
+        // ALWAYS attempt online download instead of gating on flaky WebView connectivity probes.
+        onlineUpdate = true;
         needBackgroundUpdate = false;
       }
+      logger.t('hostStartup init: hasCache=$hasCache onlineUpdate=$onlineUpdate bgUpdate=$needBackgroundUpdate');
     }
     WidgetsBinding.instance.addObserver(this);
     _foreground =
@@ -235,7 +239,7 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
       );
       if (!_current(generation)) return;
       // If cache-first auto-startup failed (corrupted or incomplete cache) and user did NOT explicitly skip, self-heal online.
-      if (loadOffline && offline == null && data == null && network.available) {
+      if (loadOffline && offline == null && data == null) {
         onlineUpdate = true;
         needBackgroundUpdate = false;
         if (widget.hostStartup) {
@@ -293,7 +297,7 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
         if (widget.hostStartup) {
           hostReportDataState?.call(
             'error',
-            detail: hint ?? S.current.database_not_downloaded_warning,
+            detail: _loader.error?.toString() ?? hint ?? S.current.database_not_downloaded_warning,
             mirror: db.settings.network.proxy.data,
           );
         }
