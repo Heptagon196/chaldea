@@ -2,6 +2,41 @@ import '../models/gamedata/gamedata.dart';
 
 const hostCatalogKinds = {'servant', 'craftEssence', 'commandCode', 'item', 'mysticCode', 'quest', 'skill'};
 
+/// Classification of a skill's interactive targeting flow derived from Chaldea game data.
+({String targetMode, bool needsAlly, bool isOrderChange, List<String> choiceOptions}) classifyHostSkillTarget(
+  NiceSkill skill,
+) {
+  final isOrderChange = skill.functions.any((f) => f.funcType == FuncType.replaceMember);
+  final hasTransform = skill.functions.any((f) => f.funcType == FuncType.transformServant);
+  final needsAlly = skill.functions.any((f) => f.funcTargetType.needNormalOneTarget);
+  final hasTdTypeChange = skill.functions.any((f) => f.buffs.any((b) => b.type == BuffType.tdTypeChange));
+  final selectInfo = skill.script?.SelectAddInfo;
+  final choiceBtns = (selectInfo != null && selectInfo.isNotEmpty) ? selectInfo.last.btn : const <SkillSelectAddInfoBtn>[];
+  final choiceOptions = [for (final b in choiceBtns) b.name];
+  final String targetMode;
+  if (isOrderChange) {
+    targetMode = 'order_change';
+  } else if (choiceBtns.length == 2) {
+    targetMode = 'choice2';
+  } else if (choiceBtns.length == 3) {
+    targetMode = 'choice3';
+  } else if (hasTdTypeChange) {
+    targetMode = 'np_type_change';
+  } else if (hasTransform) {
+    targetMode = 'transform';
+  } else if (needsAlly) {
+    targetMode = 'ally';
+  } else {
+    targetMode = 'none';
+  }
+  return (
+    targetMode: targetMode,
+    needsAlly: needsAlly,
+    isOrderChange: isOrderChange,
+    choiceOptions: choiceOptions,
+  );
+}
+
 /// Read-only projection of the loaded dataset. Entity IDs are never collectionNo.
 Map<String, dynamic> queryHostCatalog(
   GameData data,
@@ -13,6 +48,13 @@ Map<String, dynamic> queryHostCatalog(
   if (!hostCatalogKinds.contains(kind)) throw const FormatException('kind');
   final region = Region.values.where((r) => r.name == request['region']).firstOrNull;
   if (region == null) throw const FormatException('region');
+  String? proxy(String? url) => url == null || url.isEmpty ? null : (assetUrl?.call(url) ?? url);
+  String skillDetailOf(NiceSkill skill) {
+    final raw = skill.detail ?? skill.unmodifiedDetail ?? '';
+    if (raw.isEmpty) return '';
+    final localized = Transl.skillDetail(raw).of(region);
+    return localized.replaceAll('{0}', 'Lv.');
+  }
   Map<String, dynamic> row(int id, String name, Transl<String, String> translated, String? icon,
       Map<String, dynamic> extra) => {
     'id': id,
@@ -20,7 +62,7 @@ Map<String, dynamic> queryHostCatalog(
     'originalName': name,
     'translated': translated.maybeOf(region) != null,
     'aliases': translated.all.whereType<String>().toSet().toList(),
-    'icon': icon == null || icon.isEmpty ? null : (assetUrl?.call(icon) ?? icon),
+    'icon': proxy(icon),
     ...extra,
   };
   List<Map<String,dynamic>> boards(int classId) {
@@ -34,11 +76,33 @@ Map<String, dynamic> queryHostCatalog(
         }],
       }];
   }
+  List<String> ascensionUrls(ExtraAssetsUrl assets, List<int> keys) {
+    final map = assets.ascension;
+    if (map == null || map.isEmpty) return const [];
+    final out = <String>[];
+    for (final k in keys) {
+      final url = proxy(map[k]);
+      if (url != null) out.add(url);
+    }
+    if (out.isEmpty) {
+      final first = proxy(map.values.firstOrNull);
+      if (first != null) out.add(first);
+    }
+    return out;
+  }
   final rows = switch (kind) {
     'servant' => data.servantsById.values.map((s) => row(s.id, s.name, s.lName, s.icon,
-      {'collectionNo': s.collectionNo, 'rarity': s.rarity, 'classId': s.classId,
+      {'collectionNo': s.collectionNo, 'rarity': s.rarity, 'cost': s.cost, 'classId': s.classId,
+       'classIcon': proxy(s.clsIcon),
        'transformId': s.script?.transformInfo?.saveTransform ?? 0,
        if (request['ids'] is List && (request['ids'] as List).contains(s.id)) ...{
+         'cards': s.cards,
+         'statusIcons': ascensionUrls(s.extraAssets.status, const [1, 2, 3]),
+         'commandIcons': ascensionUrls(s.extraAssets.commands, const [1, 2, 3]),
+         'narrowFigure': proxy(
+           s.extraAssets.narrowFigure.ascension?[1] ??
+           s.extraAssets.narrowFigure.ascension?.values.firstOrNull,
+         ),
          'classBoards': boards(s.classId),
          'allowedExtraSkills':[for(final rule in data.constData.svtAllowedExtraPassives)
            if((rule.svtIds.contains(0)||rule.svtIds.contains(s.id)) && (!rule.fromPassive||s.extraPassive.any((skill)=>skill.id==rule.skillId))) {
@@ -52,19 +116,56 @@ Map<String, dynamic> queryHostCatalog(
            'minBond':skill.extraPassive.isEmpty?0:skill.extraPassive.map((r)=>r.condFriendshipRank).reduce((a,b)=>a<b?a:b),
          }],
          'skillChoices': [for (final group in s.groupedActiveSkills.entries)
-           for (final skill in group.value) {'id': skill.id, 'slot': group.key,
-             'name': skill.lName.of(region), 'strengthStatus': skill.strengthStatus}],
+           for (final skill in group.value) () {
+             final meta = classifyHostSkillTarget(skill);
+             return {
+               'id': skill.id, 'slot': group.key,
+               'name': skill.lName.of(region), 'strengthStatus': skill.strengthStatus,
+               'icon': proxy(skill.icon),
+               'coolDown': skill.coolDown,
+               'detail': skillDetailOf(skill),
+               'targetMode': meta.targetMode,
+               'needsAlly': meta.needsAlly,
+               if (meta.choiceOptions.isNotEmpty) 'choiceOptions': meta.choiceOptions,
+             };
+           }()],
          'npChoices': [for (final group in s.groupedNoblePhantasms.entries)
-           for (final np in group.value) {'id': np.id, 'slot': group.key,
-             'name': np.lName.of(region), 'strengthStatus': np.strengthStatus}],
+           for (final np in group.value) {
+             'id': np.id, 'slot': group.key,
+             'name': np.lName.of(region), 'strengthStatus': np.strengthStatus,
+             'card': np.card, 'ruby': np.ruby, 'npType': np.type,
+           }],
        }})),
     'craftEssence' => data.craftEssencesById.values.map((s) => row(s.id, s.name, s.lName, s.icon,
-      {'collectionNo': s.collectionNo, 'rarity': s.rarity})),
+      {'collectionNo': s.collectionNo, 'rarity': s.rarity, 'cost': s.cost,
+       if (request['ids'] is List && (request['ids'] as List).contains(s.id))
+         'equipFace': proxy(s.equipFace)})),
     'commandCode' => data.commandCodesById.values.map((s) => row(s.id, s.name, s.lName, s.icon,
       {'collectionNo': s.collectionNo, 'rarity': s.rarity})),
     'item' => data.items.values.map((s) => row(s.id, s.name, s.lName, s.icon,
       {'rarity': s.rarity, 'category': s.category.name})),
-    'mysticCode' => data.mysticCodes.values.map((s) => row(s.id, s.name, s.lName, s.icon, {})),
+    'mysticCode' => data.mysticCodes.values.map((s) => row(s.id, s.name, s.lName, s.icon, {
+      if (request['ids'] is List && (request['ids'] as List).contains(s.id)) ...{
+        'masterFace': proxy(s.extraAssets.masterFace.masterGender),
+        'masterFaceMale': proxy(s.extraAssets.masterFace.male),
+        'masterFaceFemale': proxy(s.extraAssets.masterFace.female),
+        'masterFigure': proxy(s.extraAssets.masterFigure.masterGender),
+        'skills': [for (final (index, skill) in s.skills.indexed) () {
+          final meta = classifyHostSkillTarget(skill);
+          return {
+            'slot': index + 1,
+            'id': skill.id,
+            'name': skill.lName.of(region),
+            'icon': proxy(skill.icon),
+            'coolDown': skill.coolDown,
+            'detail': skillDetailOf(skill),
+            'targetMode': meta.targetMode,
+            'needsAlly': meta.needsAlly,
+            'isOrderChange': meta.isOrderChange,
+          };
+        }()],
+      },
+    })),
     'skill' => data.baseSkills.values.map((s) => row(s.id,s.name,s.lName,s.icon,{'maxLevel':s.maxLv,'skillType':s.type.name})),
     'quest' => data.quests.values.map((s) => row(s.id, s.name, s.lName, s.giftIcon,
       {'warId': s.warId, 'questType': s.type.name, 'phases': s.phases,

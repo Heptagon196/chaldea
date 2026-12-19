@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import '../app/api/atlas.dart';
 import '../app/battle/models/battle.dart';
 import '../models/models.dart';
+import '../utils/atlas.dart';
 import 'formation.dart';
 import 'simulation.dart';
 
@@ -32,7 +33,8 @@ typedef HostQuestLoader = Future<QuestPhase?> Function(int id, int phase, Region
 class HostSimulationHost {
   final GameData Function() gameData;
   final HostQuestLoader loadQuest;
-  HostSimulationHost({required this.gameData, HostQuestLoader? loadQuest})
+  final String Function(String)? assetUrl;
+  HostSimulationHost({required this.gameData, HostQuestLoader? loadQuest, this.assetUrl})
       : loadQuest = loadQuest ?? ((id, phase, region, hash) => AtlasApi.questPhase(id, phase, region: region, hash: hash));
   int _generation = 0;
   _Prepared? _prepared;
@@ -75,6 +77,7 @@ class HostSimulationHost {
 
   Future<Map<String, dynamic>> _dispatch(Map<String, dynamic> request, int generation) async {
     switch (request['operation']) {
+      case 'questBattlePreview':
       case 'questEnvironment':
       case 'questVariants':
         final id = request['questId'], phase = request['phase'];
@@ -88,6 +91,54 @@ class HostSimulationHost {
         if (generation != _generation) throw StateError('simulation_cancelled');
         if (quest == null || quest.id != id || quest.phase != phase || quest.stages.isEmpty) {
           throw StateError('quest_data_unavailable');
+        }
+        if (request['operation'] == 'questBattlePreview') {
+          String? proxy(String? url) => url == null || url.isEmpty ? null : (assetUrl?.call(url) ?? url);
+          final bgId = quest.battleBg?.id ?? 0;
+          final battleBgUrl = bgId > 0 ? proxy(AssetURL(Region.jp).back(bgId, true)) : null;
+          String enemyNameOf(QuestEnemy enemy) {
+            if (enemy.name.isEmpty || enemy.name == 'NONE') {
+              return enemy.svt.lName.of(region);
+            }
+            final direct = Transl.svtNames(enemy.name).maybeOf(region) ?? Transl.entityNames(enemy.name).maybeOf(region);
+            if (direct != null && direct.isNotEmpty) return direct;
+            return enemy.name.replaceFirstMapped(RegExp(r'^(.+?)(\s*)([A-Z\uff21-\uff3a])$'), (match) {
+              final a = Transl.svtNames(match.group(1)!).of(region);
+              final b = match.group(2)!;
+              final c = match.group(3)!;
+              return '$a$b$c';
+            });
+          }
+          return {
+            'questId': id,
+            'phase': phase,
+            'region': region.name,
+            'questName': quest.lName.of(region),
+            'enemyHash': quest.enemyHash,
+            'battleBgUrl': battleBgUrl,
+            'stages': [
+              for (final (stageIdx, stage) in quest.stages.indexed) {
+                'wave': stage.wave > 0 ? stage.wave : stageIdx + 1,
+                'enemies': [
+                  for (final enemy in stage.enemies)
+                    if (enemy.deck == DeckType.enemy) {
+                      'deckId': enemy.deckId,
+                      'npcId': enemy.npcId,
+                      'svtId': enemy.svt.id,
+                      'name': enemyNameOf(enemy),
+                      'icon': proxy(enemy.svt.icon ?? Atlas.common.unknownEnemyIcon),
+                      'classId': enemy.dispClassId,
+                      'classIcon': proxy(SvtClassX.clsIcon(enemy.dispClassId, enemy.svt.rarity)),
+                      'lv': enemy.lv,
+                      'hp': enemy.hp,
+                      'chargeTurn': enemy.chargeTurn,
+                      'hpBars': 1 + (enemy.enemyScript.shift?.length ?? 0),
+                      'isRare': enemy.isRareOrAddition,
+                    },
+                ],
+              },
+            ],
+          };
         }
         if(request['operation']=='questEnvironment') {
           final event=quest.war?.event;
@@ -110,7 +161,8 @@ class HostSimulationHost {
         if (_session != null) throw StateError('simulation_already_started');
         final session = await HostSimulationSession.start(snapshotId: prepared.id, quest: prepared.quest,
           party: prepared.formation.party, mysticCode: prepared.formation.mysticCode,
-          options: prepared.options, dataVersion: prepared.dataVersion, commandSpells: prepared.commandSpells);
+          options: prepared.options, dataVersion: prepared.dataVersion, commandSpells: prepared.commandSpells,
+          assetUrl: assetUrl);
         if (generation != _generation) throw StateError('simulation_cancelled');
         _session = session;
         return {...session.result(), 'assumptions': prepared.assumptions};

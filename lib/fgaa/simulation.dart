@@ -10,13 +10,14 @@ class HostSimulationSession {
   final String snapshotId;
   final BattleData battle;
   final int dataVersion;
+  final String Function(String)? assetUrl;
   final List<Map<String, dynamic>> actions = [];
   final List<Map<String, dynamic>> trace = [];
   bool _busy = false;
   bool failed = false;
   int commandSpells;
 
-  HostSimulationSession._(this.snapshotId, this.battle, this.dataVersion, this.commandSpells);
+  HostSimulationSession._(this.snapshotId, this.battle, this.dataVersion, this.commandSpells, this.assetUrl);
 
   static Future<HostSimulationSession> start({
     required String snapshotId,
@@ -26,6 +27,7 @@ class HostSimulationSession {
     required BattleOptionsRuntime options,
     required int dataVersion,
     int commandSpells = 0,
+    String Function(String)? assetUrl,
   }) async {
     if (snapshotId.isEmpty || snapshotId.length > 128 || party.length != 6 || dataVersion <= 0) {
       throw const FormatException('simulation_snapshot');
@@ -42,7 +44,7 @@ class HostSimulationSession {
     battle.delegate = delegate;
     battle.options.manualAllySkillTarget = false;
     await battle.init(QuestPhase.fromJson(quest.toJson()), party.map((p) => p?.copy()).toList(), mysticCode?.copy());
-    return HostSimulationSession._(snapshotId, battle, dataVersion, commandSpells);
+    return HostSimulationSession._(snapshotId, battle, dataVersion, commandSpells, assetUrl);
   }
 
   int _index(dynamic value, int count, String field) {
@@ -229,6 +231,8 @@ class HostSimulationSession {
     } finally { _busy = false; }
   }
 
+  String? _proxy(String? url) => url == null || url.isEmpty ? null : (assetUrl?.call(url) ?? url);
+
   Map<String, dynamic> result() => {
     'snapshotId': snapshotId, 'dataVersion': dataVersion, 'failed': failed,
     'wave': battle.waveCount, 'turn': battle.turnCount, 'totalTurns': battle.totalTurnCount,
@@ -237,6 +241,7 @@ class HostSimulationSession {
     'simulateEnemy': battle.options.simulateEnemy, 'simulateAi': battle.options.simulateAi,
     'stars': battle.criticalStars,
     'commandSpells': commandSpells,
+    'masterSkillCooldowns': [for (final s in battle.masterSkillInfo) s.chargeTurn],
     'enemyCounts':[for(final stage in battle.niceQuest!.stages) stage.enemies.where((e)=>e.deck==DeckType.enemy).length],
     'cards': [for (final (index, actor) in battle.onFieldAllyServants.indexed) if (actor != null) ...[
       for (final (cardIndex, card) in actor.getCards().indexed)
@@ -244,8 +249,24 @@ class HostSimulationSession {
       if (actor.getNPCard() != null)
         {'actor':index,'card':'np','cardType':actor.getNPCard()!.cardType,'available':actor.canNP()},
     ]],
-    'enemies': battle.onFieldEnemies.map((e) => e == null ? null : {'id': e.svtId, 'hp': e.hp}).toList(),
-    'allies': battle.onFieldAllyServants.map((e) => e == null ? null : {'id': e.svtId, 'hp': e.hp, 'np': e.np}).toList(),
+    'enemies': battle.onFieldEnemies.map((e) => e == null ? null : {
+      'id': e.svtId,
+      'hp': e.hp,
+      'maxHp': e.maxHp,
+      'charge': e.npLineCount,
+      'maxCharge': e.niceEnemy?.chargeTurn ?? 0,
+      'classId': e.logicalClassId,
+      'hpBars': e.shiftCounts > 0 ? e.shiftCounts + 1 : 1,
+      'buffIcons': [for (final b in e.battleBuff.shownBuffs.take(8)) if (_proxy(b.buff.icon) != null) _proxy(b.buff.icon)!],
+    }).toList(),
+    'allies': battle.onFieldAllyServants.map((e) => e == null ? null : {
+      'id': e.svtId,
+      'hp': e.hp,
+      'maxHp': e.maxHp,
+      'np': e.np,
+      'skillCooldowns': [for (final s in e.skillInfoList) s.chargeTurn],
+      'buffIcons': [for (final b in e.battleBuff.shownBuffs.take(12)) if (_proxy(b.buff.icon) != null) _proxy(b.buff.icon)!],
+    }).toList(),
     'actions': jsonDecode(jsonEncode(actions)),
     'trace': jsonDecode(jsonEncode(trace)),
     'records': battle.recorder.toUploadRecords().map((e) => e.toJson()).toList(),

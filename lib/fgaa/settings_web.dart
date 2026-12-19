@@ -14,7 +14,7 @@ import '../app/tools/icon_cache_manager.dart';
 /// Only the same-origin embedding parent can read/update the public settings subset.
 void installHostSettingsBridge() {
   Future<void> pending = Future.value();
-  final simulation = HostSimulationHost(gameData: () => db.gameData);
+  final simulation = HostSimulationHost(gameData: () => db.gameData, assetUrl: AtlasIconLoader.i.proxyAssetUrl);
   hostReportRoute = (String route) {
     web.window.parent?.postMessage(
       jsonEncode({'type': 'fgaa.chaldea.route', 'version': 1, 'route': route}).toJS,
