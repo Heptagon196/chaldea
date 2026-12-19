@@ -7,10 +7,12 @@ import 'package:chaldea/app/tools/gamedata_loader.dart';
 import 'package:chaldea/fgaa/appearance.dart';
 import 'package:chaldea/generated/l10n.dart';
 import 'package:chaldea/models/models.dart';
+import 'package:chaldea/packages/file_plus/file_plus.dart';
 import 'package:chaldea/packages/network.dart';
 import 'package:chaldea/utils/extension.dart';
 import 'package:chaldea/utils/img_util.dart';
 import 'package:chaldea/utils/task_observer.dart';
+import 'package:chaldea/utils/utils.dart' show joinPaths;
 import 'package:chaldea/widgets/widgets.dart';
 
 class StartupLoadingPage extends StatefulWidget {
@@ -44,12 +46,27 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
       (db.settings.network.updateDataBeforeStart || kIsWeb);
   bool needBackgroundUpdate = !kIsWeb && db.settings.network.autoUpdateData;
 
+  bool _hasLocalCache() {
+    try {
+      return FilePlus(joinPaths(db.paths.gameDir, 'version.json')).existsSync();
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     if (widget.hostStartup) {
-      onlineUpdate = network.available;
-      needBackgroundUpdate = false;
+      final hasCache = _hasLocalCache();
+      if (hasCache && !db.settings.network.updateDataBeforeStart) {
+        // Cache-first startup: load immediately from IndexedDB/local disk, then check updates silently in background.
+        onlineUpdate = false;
+        needBackgroundUpdate = db.settings.network.autoUpdateData && network.available;
+      } else {
+        onlineUpdate = network.available;
+        needBackgroundUpdate = false;
+      }
     }
     WidgetsBinding.instance.addObserver(this);
     _foreground =
@@ -87,11 +104,13 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
     _lastActivity = DateTime.now();
     if (mounted && _stalled) setState(() => _stalled = false);
     if (widget.hostStartup && !_finished && !_paused) {
-      final phase = _loader.downloading.value > 0 || (_loader.progress.value ?? 0) > 0 ? 'downloading' : 'checking';
+      final isDownloading = _loader.downloading.value > 0;
+      final phase = isDownloading ? 'downloading' : 'checking';
+      final detail = hint ?? (isDownloading ? '' : (onlineUpdate ? '正在校验 Chaldea 数据…' : '正在载入本地缓存数据…'));
       hostReportDataState?.call(
         phase,
         progress: _loader.progress.value,
-        detail: hint ?? '',
+        detail: detail,
         mirror: db.settings.network.proxy.data,
       );
     }
@@ -198,8 +217,9 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
     _showUpdatingHint = false;
     if (widget.hostStartup) {
       hostReportDataState?.call(
-        loadOffline ? 'checking' : 'downloading',
+        'checking',
         progress: _loader.progress.value,
+        detail: loadOffline ? '正在载入本地缓存数据…' : '正在检查 Chaldea 数据版本…',
         mirror: db.settings.network.proxy.data,
       );
     }
@@ -210,10 +230,30 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
         offline: loadOffline,
         silent: true,
         automatic: true,
-        unboundedNetwork: widget.hostStartup,
+        unboundedNetwork: widget.hostStartup && !loadOffline,
         connectTimeout: loadOffline || widget.hostStartup ? null : const Duration(seconds: 5),
       );
       if (!_current(generation)) return;
+      // If cache-first auto-startup failed (corrupted or incomplete cache) and user did NOT explicitly skip, self-heal online.
+      if (loadOffline && offline == null && data == null && network.available) {
+        onlineUpdate = true;
+        needBackgroundUpdate = false;
+        if (widget.hostStartup) {
+          hostReportDataState?.call(
+            'downloading',
+            progress: _loader.progress.value,
+            detail: '本地缓存不完整，正在重新下载 Chaldea 数据…',
+            mirror: db.settings.network.proxy.data,
+          );
+        }
+        data = await _loader.reload(
+          offline: false,
+          silent: true,
+          automatic: true,
+          unboundedNetwork: widget.hostStartup,
+        );
+        if (!_current(generation)) return;
+      }
       if (!loadOffline && data == null) {
         hint = 'Loading local data...';
         needBackgroundUpdate = false;
@@ -233,13 +273,13 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
         span.finish();
         if (widget.hostStartup) {
           hostReportDataState?.call(
-            loadOffline ? 'offline' : 'ready',
+            offline == true ? 'offline' : 'ready',
             progress: 1.0,
             mirror: db.settings.network.proxy.data,
           );
         }
         widget.onSuccess.call();
-        if (needBackgroundUpdate && network.available && kReleaseMode) {
+        if (needBackgroundUpdate && network.available && (kReleaseMode || widget.hostStartup)) {
           await Future<void>.delayed(const Duration(seconds: 3));
           if (!_loader.loading) {
             await TaskObserver.wall(
