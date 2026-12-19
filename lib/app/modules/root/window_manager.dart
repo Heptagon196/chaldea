@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:chaldea/fgaa/host_scope.dart';
+import 'package:chaldea/fgaa/catalog_shell.dart';
 
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 
@@ -38,6 +40,9 @@ class _WindowManagerState extends State<WindowManager> {
   Widget build(BuildContext context) {
     if (!root.appState.dataReady) {
       return BootstrapPage();
+    }
+    if (HostScope.isEmbedded(context)) {
+      return HostCatalogShell(root: root, child: OneWindow(root: root));
     }
     Widget child;
     switch (root.appState.windowState) {

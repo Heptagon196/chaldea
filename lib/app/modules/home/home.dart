@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:chaldea/fgaa/host_scope.dart';
+import '../servant/servant_list.dart';
 
 import 'package:chaldea/generated/l10n.dart';
 import 'package:chaldea/packages/app_info.dart';
@@ -26,6 +28,7 @@ class _HomePageState extends State<HomePage> with AfterLayoutMixin {
 
   @override
   Widget build(BuildContext context) {
+    if (HostScope.isEmbedded(context)) return ServantListPage();
     return Scaffold(
       body: IndexedStack(
         index: _curIndex,
@@ -67,6 +70,7 @@ class _HomePageState extends State<HomePage> with AfterLayoutMixin {
 
   @override
   void afterFirstLayout(BuildContext context) {
+    if (HostScope.isEmbedded(context)) return;
     if (mounted) {
       if (db.settings.display.showWindowFab && !(rootRouter.appState.showSidebar && SplitRoute.isSplit(null))) {
         WindowManagerFab.createOverlay(context);

@@ -136,6 +136,9 @@ class CachedImage extends StatefulWidget {
   /// i0.hdslb.com    x     x
   /// *.pstatic.net   x     x
   static String corsProxyImage(String url) {
+    // Web images bypass AtlasIconLoader.download and must apply the same
+    // user-selected mirror before constructing their network provider.
+    url = AtlasIconLoader.i.proxyAssetUrl(url);
     if (url.contains('fgo.wiki')) {
       url = url.split('?sha').first;
     }

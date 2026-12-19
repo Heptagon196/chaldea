@@ -11,6 +11,10 @@ Map<String, bool> readHostSettings(LocalSettings settings) => {
   'data': settings.network.proxy.data,
   'atlasApi': settings.network.proxy.atlasApi,
   'atlasAsset': settings.network.proxy.atlasAsset,
+  'autoResetFilter': settings.filters.autoResetFilter,
+  'enableMouseDrag': settings.display.enableMouseDrag,
+  'globalSelection': settings.display.globalSelection,
+  'forceEdgeSwipePopGesture': settings.display.forceEdgeSwipePopGesture,
 };
 
 void patchHostSettings(LocalSettings settings, Map<String, dynamic> patch) {
@@ -30,4 +34,8 @@ void patchHostSettings(LocalSettings settings, Map<String, dynamic> patch) {
   network.proxy.data = values['data']!;
   network.proxy.atlasApi = values['atlasApi']!;
   network.proxy.atlasAsset = values['atlasAsset']!;
+  settings.filters.autoResetFilter = values['autoResetFilter']!;
+  settings.display.enableMouseDrag = values['enableMouseDrag']!;
+  settings.display.globalSelection = values['globalSelection']!;
+  settings.display.forceEdgeSwipePopGesture = values['forceEdgeSwipePopGesture']!;
 }

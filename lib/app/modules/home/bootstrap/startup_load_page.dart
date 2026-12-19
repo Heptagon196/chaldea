@@ -4,6 +4,7 @@ import 'dart:math' show Random;
 import 'package:flutter/foundation.dart';
 
 import 'package:chaldea/app/tools/gamedata_loader.dart';
+import 'package:chaldea/generated/l10n.dart';
 import 'package:chaldea/models/models.dart';
 import 'package:chaldea/packages/network.dart';
 import 'package:chaldea/utils/extension.dart';
@@ -12,9 +13,10 @@ import 'package:chaldea/utils/task_observer.dart';
 import 'package:chaldea/widgets/widgets.dart';
 
 class StartupLoadingPage extends StatefulWidget {
+  final bool hostStartup;
   final VoidCallback onSuccess;
   final VoidCallback onFailed;
-  StartupLoadingPage({super.key, required this.onSuccess, required this.onFailed});
+  StartupLoadingPage({super.key, required this.onSuccess, required this.onFailed, this.hostStartup = false});
 
   @override
   State<StartupLoadingPage> createState() => _StartupLoadingPageState();
@@ -30,6 +32,7 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
   bool _stalled = false;
   bool _recovering = false;
   bool _finished = false;
+  bool _paused = false;
   bool _showUpdatingHint = false;
   int _generation = 0;
 
@@ -43,6 +46,10 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
   @override
   void initState() {
     super.initState();
+    if (widget.hostStartup) {
+      onlineUpdate = network.available;
+      needBackgroundUpdate = false;
+    }
     WidgetsBinding.instance.addObserver(this);
     _foreground =
         WidgetsBinding.instance.lifecycleState == null ||
@@ -51,7 +58,7 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
     _loader.progress.addListener(_activityChanged);
     _loader.downloading.addListener(_activityChanged);
     _watchdog = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || _finished || !_foreground || _recovering) return;
+      if (!mounted || _finished || _paused || !_foreground || _recovering) return;
       final stalled = DateTime.now().difference(_lastActivity) >= const Duration(seconds: 60);
       if (stalled && !_stalled) {
         TaskObserver.record(
@@ -101,6 +108,7 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
     _generation++; // Invalidate the old caller before its cancellation completes.
     setState(() {
       _recovering = true;
+      _paused = false;
       _stalled = false;
       hint = null;
       needBackgroundUpdate = false;
@@ -112,6 +120,41 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
       await _updateData(offline: offline);
     } finally {
       if (mounted && _recovering) setState(() => _recovering = false);
+    }
+  }
+
+  Future<void> _pause() async {
+    if (_recovering || _finished) return;
+    _generation++;
+    setState(() { _recovering = true; _paused = true; });
+    try {
+      await _loader.interrupt();
+    } finally {
+      if (mounted) setState(() => _recovering = false);
+    }
+  }
+
+  Future<void> _chooseSource() async {
+    await _pause();
+    if (!mounted) return;
+    final source = await showDialog<bool>(context: context, builder: (context) => SimpleDialog(
+      title: Text(S.current.download_source),
+      children: [
+        for (final mirror in [false, true]) SimpleDialogOption(
+          onPressed: () => Navigator.of(context).pop(mirror),
+          child: Text(mirror ? HostsX.data.cn : HostsX.data.global),
+        ),
+      ],
+    ));
+    if (source == null || !mounted) return;
+    final previous = db.settings.network.proxy.data;
+    try {
+      db.settings.network.proxy.data = source;
+      await db.saveSettings(rethrowErrors: true);
+      if (mounted) await _recover(offline: false);
+    } catch (_) {
+      db.settings.network.proxy.data = previous;
+      if (mounted) setState(() { hint = S.current.error; });
     }
   }
 
@@ -128,7 +171,8 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
         offline: loadOffline,
         silent: true,
         automatic: true,
-        connectTimeout: loadOffline ? null : const Duration(seconds: 5),
+        unboundedNetwork: widget.hostStartup,
+        connectTimeout: loadOffline || widget.hostStartup ? null : const Duration(seconds: 5),
       );
       if (!_current(generation)) return;
       if (!loadOffline && data == null) {
@@ -173,13 +217,11 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: ImageUtil.getChaldeaBackground(context),
     );
-    final showRecovery = !_finished && (_stalled || _recovering);
+    final showRecovery = !_finished && (widget.hostStartup || _stalled || _recovering);
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Expanded(child: Center(child: img)),
-        const SizedBox(height: 12),
         if (showRecovery)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -187,20 +229,28 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  _recovering ? 'Finishing current work...' : 'No progress. Keep waiting or reload.',
+                  hint ?? (_paused ? S.current.download_cancelled : S.current.downloading),
                   textAlign: TextAlign.center,
                 ),
                 Wrap(
                   alignment: WrapAlignment.center,
                   spacing: 12,
                   children: [
+                    if (widget.hostStartup) TextButton(
+                      onPressed: _recovering || _paused ? null : _pause,
+                      child: Text(S.current.cancel),
+                    ),
+                    if (widget.hostStartup) TextButton(
+                      onPressed: _recovering ? null : _chooseSource,
+                      child: Text(S.current.download_source),
+                    ),
                     TextButton(
                       onPressed: _recovering ? null : () => _recover(offline: false),
-                      child: const Text('Retry'),
+                      child: Text(S.current.refresh),
                     ),
                     TextButton(
                       onPressed: _recovering ? null : () => _recover(offline: true),
-                      child: const Text('Load Offline'),
+                      child: Text(S.current.skip),
                     ),
                   ],
                 ),
@@ -215,12 +265,14 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
               return Text(showHint ? (hint ?? 'Updating') : '  ', textAlign: TextAlign.center);
             },
           ),
+        Expanded(child: Center(child: img)),
+        const SizedBox(height: 12),
         const SizedBox(height: 8),
         ValueListenableBuilder<double?>(
           valueListenable: _loader.progress,
           builder: (context, value, child) => _AnimatedProgressIndicator(value: value ?? 0, imageSize: 48),
         ),
-        const SizedBox(height: 48),
+        SizedBox(height: widget.hostStartup ? 112 : 48),
       ],
     );
   }

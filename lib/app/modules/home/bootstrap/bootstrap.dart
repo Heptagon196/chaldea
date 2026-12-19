@@ -68,6 +68,7 @@ class _BootstrapPageState extends State<BootstrapPage> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
+    final embedded = HostScope.isEmbedded(context);
     if (invalidStartup) {
       return wrapChild(
         StartupFailedPage(
@@ -78,9 +79,10 @@ class _BootstrapPageState extends State<BootstrapPage> with SingleTickerProvider
         ),
       );
     }
-    if (!_startupLoadingFailed && !db.settings.tips.starter) {
+    if (!_startupLoadingFailed && (embedded || !db.settings.tips.starter)) {
       return wrapChild(
         StartupLoadingPage(
+          hostStartup: embedded,
           onSuccess: () {
             rootRouter.appState.dataReady = true;
           },
@@ -91,8 +93,14 @@ class _BootstrapPageState extends State<BootstrapPage> with SingleTickerProvider
         ),
       );
     }
-    final embedded = HostScope.isEmbedded(context);
-    pages = db.settings.tips.starter
+    if (embedded) {
+      return wrapChild(Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Text(S.current.database_not_downloaded_warning),
+        const SizedBox(height: 16),
+        FilledButton(onPressed: () => setState(() => _startupLoadingFailed = false), child: Text(S.current.refresh)),
+      ]));
+    }
+    pages = db.settings.tips.starter && !embedded
         ? [
             welcomePage,
             languagePage,

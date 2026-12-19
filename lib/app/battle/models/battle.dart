@@ -384,7 +384,7 @@ class BattleData {
   }
 
   void _copyRateUpEnemies(QuestPhase quest) {
-    if (!kDebugMode) return;
+    if (!options.simulateEnemyCopies) return;
     if (quest.war?.event == null) return;
     if (options.disableEvent) return;
     for (final stage in quest.stages) {

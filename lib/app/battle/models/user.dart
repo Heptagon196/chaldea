@@ -552,6 +552,8 @@ class BattleOptionsEnv {
 class BattleOptionsRuntime extends BattleOptionsEnv {
   int random = ConstData.constants.attackRateRandomMin;
   int threshold = 1000;
+  // FGAA explicitly selects this policy; the standalone app keeps its upstream default.
+  bool simulateEnemyCopies = kDebugMode;
   bool tailoredExecution = false;
   bool manualAllySkillTarget = false;
   bool cardDeckSimulation = false;
@@ -566,6 +568,7 @@ class BattleOptionsRuntime extends BattleOptionsEnv {
       ..enemyRateUp = enemyRateUp.toSet()
       ..random = random
       ..threshold = threshold
+      ..simulateEnemyCopies = simulateEnemyCopies
       ..tailoredExecution = tailoredExecution
       ..manualAllySkillTarget = manualAllySkillTarget
       ..cardDeckSimulation = cardDeckSimulation;
@@ -625,6 +628,7 @@ class BattleOptions extends BattleOptionsRuntime {
       ..enemyRateUp = enemyRateUp.toSet()
       ..random = random
       ..threshold = threshold
+      ..simulateEnemyCopies = simulateEnemyCopies
       ..tailoredExecution = tailoredExecution
       ..manualAllySkillTarget = manualAllySkillTarget
       ..formation = formation.copy();

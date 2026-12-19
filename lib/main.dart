@@ -12,6 +12,7 @@ import 'package:chaldea/app/tools/app_window.dart';
 import 'package:chaldea/packages/home_widget.dart';
 
 import 'app/chaldea.dart';
+import 'app/tools/gamedata_loader.dart';
 import 'app/modules/common/blank_page.dart';
 import 'app/modules/home/bootstrap/startup_failed_page.dart';
 import 'models/db.dart';
@@ -37,6 +38,7 @@ Future<void> initializeChaldeaForHost({required String storagePath}) {
 
 Future<void> _initializeForHost(String storagePath) async {
   WidgetsFlutterBinding.ensureInitialized();
+  GameDataLoader.instance.hostManagedDownloads = true;
   db.paths.hostRootPath = storagePath;
   AppInfo.moduleVersion = AppVersion.tryParse('2.6.2+992');
   await _initiateCommon(embedded: true);

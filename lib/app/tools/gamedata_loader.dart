@@ -40,6 +40,10 @@ class GameDataLoader {
   _GameLoadingTempData get tmp => (Zone.current[_loadZoneKey] as _LoadRun?)?.tmp ?? _idleTmp;
   CancelToken? get cancelToken => _run?.network;
   bool get loading => _run != null;
+  // Set once by the embedded entry point. Applies to pull-to-refresh and other
+  // manual callers as well as bootstrap; standalone Chaldea keeps its policy.
+  bool hostManagedDownloads = false;
+  final busy = ValueNotifier<bool>(false);
 
   final progress = ValueNotifier<double?>(null);
   final downloading = ValueNotifier<int>(0);
@@ -50,8 +54,9 @@ class GameDataLoader {
   Future<void> interrupt() async {
     final run = _run;
     if (run == null) return;
-    // Manual updates finish normally, even if a startup recovery joins them.
-    if (run.automatic) run.requestCancellation();
+    // Standalone manual updates finish normally. Host-managed loads are always
+    // user-cancellable, including pull-to-refresh after startup.
+    if (run.automatic || run.unboundedNetwork) run.requestCancellation();
     await run.future;
   }
 
@@ -87,17 +92,20 @@ class GameDataLoader {
   }
 
   /// Concurrent callers share the current load and its original policy.
-  /// Only automatic loads have total network deadlines and allow recovery cancellation.
+  /// Automatic loads allow recovery cancellation. Hosts can disable network
+  /// deadlines so the user decides when to cancel, skip, or switch sources.
   Future<GameData?> reload({
     bool offline = false,
     bool silent = false,
     bool force = false,
     bool automatic = false,
+    bool unboundedNetwork = false,
     Duration? connectTimeout,
   }) {
     final current = _run;
     if (current != null) return current.future;
-    final run = _run = _LoadRun(automatic: automatic);
+    final run = _run = _LoadRun(automatic: automatic, unboundedNetwork: hostManagedDownloads || unboundedNetwork);
+    busy.value = true;
     progress.value = null;
     downloading.value = 0;
     error = null;
@@ -183,6 +191,7 @@ class GameDataLoader {
       observation.finish();
       if (identical(_run, run)) {
         _run = null;
+        busy.value = false;
         if (run.canceled) {
           progress.value = null;
           downloading.value = 0;
@@ -230,7 +239,7 @@ class GameDataLoader {
         () => _downFile(
           run,
           'version.json',
-          timeout: run.automatic ? connectTimeout ?? const Duration(seconds: 5) : null,
+          timeout: run.automatic && !run.unboundedNetwork ? connectTimeout ?? const Duration(seconds: 5) : null,
         ),
       );
       newVersion = TaskObserver.sync('gamedata.version.parse', () => DataVersion.fromJson(response.json()));
@@ -287,7 +296,7 @@ class GameDataLoader {
           _stagedFiles.add(fv);
         } else {
           downloading.value += 1;
-          Duration? remaining = run.automatic ? const Duration(minutes: 10) : null;
+          Duration? remaining = run.automatic && !run.unboundedNetwork ? const Duration(minutes: 10) : null;
           Future<Response<dynamic>> download({bool t = false}) async {
             final watch = Stopwatch()..start();
             try {
@@ -533,7 +542,7 @@ class GameDataLoader {
     ];
     try {
       final pending = Future.wait(futures);
-      await run.wait(run.automatic ? pending.timeout(const Duration(seconds: 30)) : pending);
+      await run.wait(run.automatic && !run.unboundedNetwork ? pending.timeout(const Duration(seconds: 30)) : pending);
     } catch (e, s) {
       run.check();
       logger.e('fetch addData failed', e, s);
@@ -694,10 +703,10 @@ class GameDataLoader {
       url = 'https://$filename';
     }
     final dio = DioE();
-    dio.options.connectTimeout = const Duration(seconds: 10);
-    dio.options.sendTimeout = const Duration(seconds: 30);
-    dio.options.receiveTimeout = const Duration(seconds: 30);
-    // Only automatic loads have total deadlines; manual loads time out on inactivity.
+    dio.options.connectTimeout = run.unboundedNetwork ? null : const Duration(seconds: 10);
+    dio.options.sendTimeout = run.unboundedNetwork ? null : const Duration(seconds: 30);
+    dio.options.receiveTimeout = run.unboundedNetwork ? null : const Duration(seconds: 30);
+    // Host downloads have neither total deadlines nor inactivity timeouts.
     final token = CancelToken();
     unawaited(run.network.whenCancel.then((error) => token.cancel(error)));
     bool timedOut = false;
@@ -735,9 +744,10 @@ class GameDataLoader {
 
 /// Per-load state; no deadlines apply to parsing or file I/O.
 class _LoadRun {
-  _LoadRun({required this.automatic});
+  _LoadRun({required this.automatic, required this.unboundedNetwork});
 
   final bool automatic;
+  final bool unboundedNetwork;
   Completer<GameData?>? _result = Completer<GameData?>();
   Future<GameData?> get future => _result!.future;
   final network = CancelToken();
