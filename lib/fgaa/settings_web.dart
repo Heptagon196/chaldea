@@ -4,6 +4,7 @@ import 'dart:js_interop';
 import 'package:web/web.dart' as web;
 
 import '../models/db.dart';
+import '../app/tools/gamedata_loader.dart';
 import 'settings.dart';
 import 'appearance.dart';
 import 'catalog.dart';
@@ -14,6 +15,25 @@ import '../app/tools/icon_cache_manager.dart';
 void installHostSettingsBridge() {
   Future<void> pending = Future.value();
   final simulation = HostSimulationHost(gameData: () => db.gameData);
+  hostReportRoute = (String route) {
+    web.window.parent?.postMessage(
+      jsonEncode({'type': 'fgaa.chaldea.route', 'version': 1, 'route': route}).toJS,
+      web.window.location.origin.toJS,
+    );
+  };
+  hostReportDataState = (String phase, {double? progress, String detail = '', bool? mirror}) {
+    web.window.parent?.postMessage(
+      jsonEncode({
+        'type': 'fgaa.chaldea.data.state',
+        'version': 1,
+        'phase': phase,
+        if (progress != null) 'progress': progress,
+        if (detail.isNotEmpty) 'detail': detail,
+        if (mirror != null) 'mirror': mirror,
+      }).toJS,
+      web.window.location.origin.toJS,
+    );
+  };
   web.window.addEventListener(
     'message',
     ((web.MessageEvent event) {
@@ -62,6 +82,32 @@ void installHostSettingsBridge() {
         try {
           hostAppearance.value = HostAppearance.fromJson(request);
         } catch (_) {}
+        return;
+      }
+      if (request is Map<String, dynamic> && request['type'] == 'fgaa.chaldea.navigate' && request['version'] == 1) {
+        final route = request['route'];
+        if (route is String && route.isNotEmpty) {
+          hostRequestedRoute.value = route;
+        }
+        return;
+      }
+      if (request is Map<String, dynamic> && request['type'] == 'fgaa.chaldea.data.action' && request['version'] == 1) {
+        final action = request['action'];
+        if (action is String && action.isNotEmpty) {
+          final mirror = request['mirror'] is bool ? request['mirror'] as bool : null;
+          final handler = hostDataActionHandler;
+          if (handler != null) {
+            handler(action, mirror: mirror);
+          } else if (action == 'refresh') {
+            GameDataLoader.instance.reloadAndUpdate();
+          } else if (action == 'cancel' || action == 'skip') {
+            GameDataLoader.instance.interrupt();
+          } else if (action == 'setMirror' && mirror != null) {
+            db.settings.network.proxy.data = mirror;
+            db.saveSettings();
+            GameDataLoader.instance.reloadAndUpdate();
+          }
+        }
         return;
       }
       if (request is! Map ||

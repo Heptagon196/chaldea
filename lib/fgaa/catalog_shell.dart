@@ -19,8 +19,53 @@ class HostCatalogShell extends StatefulWidget {
 }
 
 class _HostCatalogShellState extends State<HostCatalogShell> {
+  static const _routeIds = ['servants', 'craftEssences', 'items', 'mysticCodes', 'laplace'];
   int selected = 0;
   final scaffold = GlobalKey<ScaffoldState>();
+
+  @override
+  void initState() {
+    super.initState();
+    hostRequestedRoute.addListener(_handleHostRouteRequest);
+    if (hostRequestedRoute.value != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handleHostRouteRequest();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    hostRequestedRoute.removeListener(_handleHostRouteRequest);
+    super.dispose();
+  }
+
+  void _selectIndex(int index) {
+    final routes = [
+      Routes.servants,
+      Routes.craftEssences,
+      Routes.items,
+      Routes.mysticCodes,
+      Routes.laplace,
+    ];
+    if (index < 0 || index >= routes.length) return;
+    final router = widget.root.appState.activeRouter;
+    router.popAll();
+    // The embedded home is the servant list, not Chaldea's standalone gallery.
+    if (index != 0) router.push(url: routes[index], detail: false);
+    if (mounted) setState(() => selected = index);
+    hostReportRoute?.call(_routeIds[index]);
+    scaffold.currentState?.closeDrawer();
+  }
+
+  void _handleHostRouteRequest() {
+    final requested = hostRequestedRoute.value;
+    if (requested == null) return;
+    final index = _routeIds.indexOf(requested);
+    if (index >= 0) {
+      _selectIndex(index);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,55 +78,51 @@ class _HostCatalogShellState extends State<HostCatalogShell> {
     ];
     final theme = Theme.of(context);
     final updateBar = HostDataUpdateBar(
-              loading: GameDataLoader.instance.busy,
-              interrupt: GameDataLoader.instance.interrupt,
-              refresh: () async { await GameDataLoader.instance.reloadAndUpdate(); },
-              changeSource: (mirror) async {
-                final previous = db.settings.network.proxy.data;
-                db.settings.network.proxy.data = mirror;
-                try {
-                  await db.saveSettings(rethrowErrors: true);
-                } catch (_) {
-                  db.settings.network.proxy.data = previous;
-                  rethrow;
-                }
-              },
-            );
+      loading: GameDataLoader.instance.busy,
+      interrupt: GameDataLoader.instance.interrupt,
+      refresh: () async {
+        await GameDataLoader.instance.reloadAndUpdate();
+      },
+      changeSource: (mirror) async {
+        final previous = db.settings.network.proxy.data;
+        db.settings.network.proxy.data = mirror;
+        try {
+          await db.saveSettings(rethrowErrors: true);
+        } catch (_) {
+          db.settings.network.proxy.data = previous;
+          rethrow;
+        }
+      },
+    );
     final navigation = ListView.separated(
-            padding: const EdgeInsets.all(12),
-            itemCount: entries.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 4),
-            itemBuilder: (context, index) {
-              final entry = entries[index];
-              final active = selected == index;
-              return Semantics(
-                selected: active,
-                child: TextButton.icon(
-                  style: TextButton.styleFrom(
-                    alignment: Alignment.centerLeft,
-                    minimumSize: const Size.fromHeight(48),
-                    foregroundColor: active ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface,
-                    backgroundColor: active ? theme.colorScheme.primary : Colors.transparent,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                  ),
-                  onPressed: () {
-                    final router = widget.root.appState.activeRouter;
-                    router.popAll();
-                    // The embedded home is the servant list, not Chaldea's standalone gallery.
-                    if (index != 0) router.push(url: entry.$3, detail: false);
-                    setState(() => selected = index);
-                    scaffold.currentState?.closeDrawer();
-                  },
-                  icon: Icon(entry.$2, size: 18),
-                  label: Text(entry.$1),
-                ),
-              );
-            },
-          );
-      // Nested ModalRoutes block earlier semantics in their container. Isolate the
-      // content navigator so its route semantics cannot hide the catalog index.
-    final content = LayoutBuilder(builder: (context, constraints) {
+      padding: const EdgeInsets.all(12),
+      itemCount: entries.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 4),
+      itemBuilder: (context, index) {
+        final entry = entries[index];
+        final active = selected == index;
+        return Semantics(
+          selected: active,
+          child: TextButton.icon(
+            style: TextButton.styleFrom(
+              alignment: Alignment.centerLeft,
+              minimumSize: const Size.fromHeight(48),
+              foregroundColor: active ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface,
+              backgroundColor: active ? theme.colorScheme.primary : Colors.transparent,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            ),
+            onPressed: () => _selectIndex(index),
+            icon: Icon(entry.$2, size: 18),
+            label: Text(entry.$1),
+          ),
+        );
+      },
+    );
+    // Nested ModalRoutes block earlier semantics in their container. Isolate the
+    // content navigator so its route semantics cannot hide the catalog index.
+    final content = LayoutBuilder(
+      builder: (context, constraints) {
         // AppShell sizes its master/detail panes using MediaQuery. The host
         // category rail has already consumed width outside this subtree.
         final localMedia = MediaQuery.of(context);
@@ -89,10 +130,15 @@ class _HostCatalogShellState extends State<HostCatalogShell> {
           data: localMedia.copyWith(size: constraints.biggest),
           child: Semantics(container: true, explicitChildNodes: true, child: widget.child),
         );
-      });
+      },
+    );
     return ValueListenableBuilder<HostAppearance?>(
       valueListenable: hostAppearance,
       builder: (context, appearance, _) {
+        // When host owns navigation (FGAA mobile global sidebar), render pure content without a second AppBar/Drawer.
+        if (appearance?.hostNavigation == true) {
+          return Scaffold(body: content);
+        }
         if (appearance?.mobile == true) {
           return Scaffold(
             key: scaffold,
@@ -101,11 +147,20 @@ class _HostCatalogShellState extends State<HostCatalogShell> {
             body: Column(children: [updateBar, Expanded(child: content)]),
           );
         }
-        return Column(children: [updateBar, Expanded(child: Row(children: [
-          SizedBox(width: MediaQuery.sizeOf(context).width < 600 ? 112 : 160, child: navigation),
-          VerticalDivider(width: 1, thickness: 1, color: theme.dividerColor),
-          Expanded(child: content),
-        ]))]);
+        return Column(
+          children: [
+            updateBar,
+            Expanded(
+              child: Row(
+                children: [
+                  SizedBox(width: MediaQuery.sizeOf(context).width < 600 ? 112 : 160, child: navigation),
+                  VerticalDivider(width: 1, thickness: 1, color: theme.dividerColor),
+                  Expanded(child: content),
+                ],
+              ),
+            ),
+          ],
+        );
       },
     );
   }

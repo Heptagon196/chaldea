@@ -4,6 +4,7 @@ import 'dart:math' show Random;
 import 'package:flutter/foundation.dart';
 
 import 'package:chaldea/app/tools/gamedata_loader.dart';
+import 'package:chaldea/fgaa/appearance.dart';
 import 'package:chaldea/generated/l10n.dart';
 import 'package:chaldea/models/models.dart';
 import 'package:chaldea/packages/network.dart';
@@ -57,6 +58,9 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
     _loader.activity.addListener(_activityChanged);
     _loader.progress.addListener(_activityChanged);
     _loader.downloading.addListener(_activityChanged);
+    if (widget.hostStartup) {
+      hostDataActionHandler = _handleHostDataAction;
+    }
     _watchdog = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || _finished || _paused || !_foreground || _recovering) return;
       final stalled = DateTime.now().difference(_lastActivity) >= const Duration(seconds: 60);
@@ -82,6 +86,31 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
   void _activityChanged() {
     _lastActivity = DateTime.now();
     if (mounted && _stalled) setState(() => _stalled = false);
+    if (widget.hostStartup && !_finished && !_paused) {
+      final phase = _loader.downloading.value > 0 || (_loader.progress.value ?? 0) > 0 ? 'downloading' : 'checking';
+      hostReportDataState?.call(
+        phase,
+        progress: _loader.progress.value,
+        detail: hint ?? '',
+        mirror: db.settings.network.proxy.data,
+      );
+    }
+  }
+
+  void _handleHostDataAction(String action, {bool? mirror}) {
+    if (!mounted || _finished) return;
+    if (action == 'skip') {
+      unawaited(_recover(offline: true));
+    } else if (action == 'refresh') {
+      unawaited(_recover(offline: false));
+    } else if (action == 'cancel') {
+      unawaited(_pause());
+    } else if (action == 'setMirror' && mirror != null) {
+      db.settings.network.proxy.data = mirror;
+      unawaited(db.saveSettings().then((_) {
+        if (mounted) return _recover(offline: false);
+      }));
+    }
   }
 
   @override
@@ -92,6 +121,9 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
 
   @override
   void dispose() {
+    if (hostDataActionHandler == _handleHostDataAction) {
+      hostDataActionHandler = null;
+    }
     _generation++;
     _watchdog?.cancel();
     _loader.activity.removeListener(_activityChanged);
@@ -164,6 +196,13 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
     onlineUpdate = !loadOffline;
     _lastActivity = startTime = DateTime.now();
     _showUpdatingHint = false;
+    if (widget.hostStartup) {
+      hostReportDataState?.call(
+        loadOffline ? 'checking' : 'downloading',
+        progress: _loader.progress.value,
+        mirror: db.settings.network.proxy.data,
+      );
+    }
     final span = TaskObserver.start('bootstrap.ready', phase: true, detail: 'online=$onlineUpdate');
     var ready = false;
     try {
@@ -192,6 +231,13 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
         db.gameData = data;
         ready = true;
         span.finish();
+        if (widget.hostStartup) {
+          hostReportDataState?.call(
+            loadOffline ? 'offline' : 'ready',
+            progress: 1.0,
+            mirror: db.settings.network.proxy.data,
+          );
+        }
         widget.onSuccess.call();
         if (needBackgroundUpdate && network.available && kReleaseMode) {
           await Future<void>.delayed(const Duration(seconds: 3));
@@ -204,6 +250,13 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
           }
         }
       } else {
+        if (widget.hostStartup) {
+          hostReportDataState?.call(
+            'error',
+            detail: hint ?? S.current.database_not_downloaded_warning,
+            mirror: db.settings.network.proxy.data,
+          );
+        }
         widget.onFailed.call();
       }
     } finally {
