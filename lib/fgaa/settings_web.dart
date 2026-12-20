@@ -15,6 +15,12 @@ import '../app/tools/icon_cache_manager.dart';
 void installHostSettingsBridge() {
   Future<void> pending = Future.value();
   final simulation = HostSimulationHost(gameData: () => db.gameData, assetUrl: AtlasIconLoader.i.proxyAssetUrl);
+  hostOpenDrawer = () {
+    web.window.parent?.postMessage(
+      jsonEncode({'type': 'fgaa.chaldea.openDrawer', 'version': 1}).toJS,
+      web.window.location.origin.toJS,
+    );
+  };
   hostReportRoute = (String route) {
     web.window.parent?.postMessage(
       jsonEncode({'type': 'fgaa.chaldea.route', 'version': 1, 'route': route}).toJS,
@@ -80,7 +86,10 @@ void installHostSettingsBridge() {
       }
       if (request is Map<String, dynamic> && request['type'] == 'fgaa.chaldea.appearance' && request['version'] == 1) {
         try {
-          hostAppearance.value = HostAppearance.fromJson(request);
+          final next = HostAppearance.fromJson(request);
+          if (next != hostAppearance.value) {
+            hostAppearance.value = next;
+          }
         } catch (_) {}
         return;
       }

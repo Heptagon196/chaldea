@@ -142,10 +142,11 @@ class _Database {
     await loadSettings(null, loadedUserData?.users.firstOrNull?.battleSim);
     if (loadedUserData != null) {
       userData = loadedUserData;
-      _migrateLegacyEventItemCalc();
-      // Persist collection numbers before removing their legacy persistence source.
-      await saveSettings();
-      await saveUserData();
+      if (_migrateLegacyEventItemCalc()) {
+        // Only write back on startup when legacy migration actually mutated data.
+        await saveSettings();
+        await saveUserData();
+      }
     }
 
     SplitRoute.enableSplitView = settings.display.enableSplitView;
@@ -160,14 +161,15 @@ class _Database {
     _startSavingLoop();
   }
 
-  void _migrateLegacyEventItemCalc() {
+  bool _migrateLegacyEventItemCalc() {
     final legacy = settings.gameplay.legacyEventItemCalc;
-    if (legacy == null || legacy.isEmpty) return;
+    if (legacy == null || legacy.isEmpty) return false;
     final user = userData.users.first;
     for (final entry in legacy.entries) {
       user.eventItemCalc.putIfAbsent(entry.key, () => entry.value);
     }
     settings.gameplay.legacyEventItemCalc = null;
+    return true;
   }
 
   /// return the [UserData] instance, don't assign to [userData]

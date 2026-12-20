@@ -26,6 +26,7 @@ class _HostCatalogShellState extends State<HostCatalogShell> {
   @override
   void initState() {
     super.initState();
+    hostIsCatalogRoot = _isCatalogRoot;
     hostRequestedRoute.addListener(_handleHostRouteRequest);
     if (hostRequestedRoute.value != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -34,8 +35,17 @@ class _HostCatalogShellState extends State<HostCatalogShell> {
     }
   }
 
+  bool _isCatalogRoot(BuildContext context) {
+    final router = widget.root.appState.activeRouter;
+    final pageCount = router.pages.length;
+    // Index 0 (Servants) is the root page (length == 1); other catalog tabs push 1 page above it (length == 2).
+    final rootDepth = selected == 0 ? 1 : 2;
+    return pageCount <= rootDepth;
+  }
+
   @override
   void dispose() {
+    if (hostIsCatalogRoot == _isCatalogRoot) hostIsCatalogRoot = null;
     hostRequestedRoute.removeListener(_handleHostRouteRequest);
     super.dispose();
   }

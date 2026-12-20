@@ -23,6 +23,7 @@ abstract class FilterPage<T> extends StatefulWidget {
       showModalBottomSheet(
         context: context,
         isScrollControlled: true,
+        enableDrag: false,
         builder: (context) => LayoutBuilder(
           builder: (context, constraints) {
             return ConstrainedBox(
@@ -65,9 +66,14 @@ abstract class FilterPageState<T, St extends FilterPage<T>> extends State<St> {
       mainAxisSize: MainAxisSize.min,
       children: [
         AppBar(
+          primary: false,
           elevation: 0,
-          toolbarHeight: 40,
-          leading: const BackButton(),
+          scrolledUnderElevation: 0,
+          toolbarHeight: 48,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
           title: title,
           centerTitle: true,
           actions: actions,
@@ -115,7 +121,7 @@ abstract class FilterPageState<T, St extends FilterPage<T>> extends State<St> {
       return [
         ...extraActions,
         IconButton(icon: const Icon(Icons.replay), onPressed: onTapReset),
-        if (showOk) IconButton(icon: const Icon(Icons.done), onPressed: () => Navigator.pop(context)),
+        if (showOk) IconButton(icon: const Icon(Icons.done), onPressed: () => Navigator.of(context).pop()),
       ];
     }
   }

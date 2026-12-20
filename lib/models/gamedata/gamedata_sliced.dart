@@ -57,7 +57,7 @@ Future<List<V>?> _sliceList<V>(Object? raw, V Function(Map<String, dynamic>) par
 /// loop every [budgetMs] so startup objectification cannot freeze the UI.
 Future<GameData> gameDataFromJsonSliced(
   Map<String, dynamic> json, {
-  int budgetMs = 40,
+  int budgetMs = 120,
   void Function()? checkpoint,
 }) async {
   checkpoint?.call();

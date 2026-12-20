@@ -42,8 +42,11 @@ Future<void> _initializeForHost(String storagePath) async {
   GameDataLoader.instance.hostManagedDownloads = true;
   db.paths.hostRootPath = storagePath;
   AppInfo.moduleVersion = AppVersion.tryParse('2.6.2+992');
-  await _initiateCommon(embedded: true);
-  await db.initiate();
+  // Run network probe and local DB initialization in parallel so startup never stalls sequentially.
+  await Future.wait([
+    _initiateCommon(embedded: true),
+    db.initiate(),
+  ]);
 }
 
 void main() async {
@@ -118,7 +121,7 @@ Future<void> _initiateCommon({bool embedded = false}) async {
       yield LicenseEntryWithLineBreaks([entry.key], license);
     }
   });
-  await network.init().timeout(const Duration(seconds: 2), onTimeout: () {});
+  await network.init().timeout(const Duration(milliseconds: 800), onTimeout: () {});
   if (!kIsWeb) {
     HttpOverrides.global = CustomHttpOverrides();
   }

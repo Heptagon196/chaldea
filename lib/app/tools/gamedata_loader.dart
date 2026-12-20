@@ -385,15 +385,19 @@ class GameDataLoader {
         }
       }, detail: fv.filename);
 
-      // Avoid sleeping 200ms x 79 files when reading already-cached local data.
-      await Future.delayed(offline ? Duration.zero : const Duration(milliseconds: 50));
-      run.check();
+      // Batch offline cache reads without per-file timer stalls.
       finished += 1;
+      if (!offline) {
+        await Future.delayed(const Duration(milliseconds: 50));
+      } else if (finished % 12 == 0) {
+        await Future.delayed(Duration.zero);
+      }
+      run.check();
       progress.value = finished / (newVersion.files.length + 0.1);
     }
 
     List<Future> futures = [];
-    final _pool = Pool(AppInfo.isDebugOn ? (offline ? 30 : 5) : (offline ? 10 : 4));
+    final _pool = Pool(AppInfo.isDebugOn ? (offline ? 30 : 5) : (offline ? 24 : 4));
     Map<String, String> keys = {
       // keep list
       // 'servants': 'collectionNo',

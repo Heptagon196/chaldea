@@ -322,11 +322,8 @@ class _ServantFilterPageState extends FilterPageState<SvtFilterData, ServantFilt
       actions: getDefaultActions(
         onTapReset: () {
           filterData.reset();
-          final now = DateTime.now().timestamp;
-          if (now - _lastResetTime < 2) {
-            filterData.favorite = FavoriteState.all;
-          }
-          _lastResetTime = now;
+          filterData.favorite = FavoriteState.all;
+          _lastResetTime = DateTime.now().timestamp;
           widget.onReset?.call();
           update();
         },

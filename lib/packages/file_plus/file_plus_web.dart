@@ -49,7 +49,7 @@ class FilePlusWeb implements FilePlus {
     if (bytes == null) {
       throw OSError('FileNotFound: $_path');
     }
-    return Uint8List.fromList(bytes);
+    return bytes;
   }
 
   /// failed

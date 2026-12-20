@@ -108,9 +108,9 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
     _lastActivity = DateTime.now();
     if (mounted && _stalled) setState(() => _stalled = false);
     if (widget.hostStartup && !_finished && !_paused) {
-      final isDownloading = _loader.downloading.value > 0;
+      final isDownloading = _loader.downloading.value > 0 || onlineUpdate;
       final phase = isDownloading ? 'downloading' : 'checking';
-      final detail = hint ?? (isDownloading ? '' : (onlineUpdate ? '正在校验 Chaldea 数据…' : '正在载入本地缓存数据…'));
+      final detail = hint ?? (isDownloading ? '正在下载 Chaldea 数据…' : '正在载入本地缓存数据…');
       hostReportDataState?.call(
         phase,
         progress: _loader.progress.value,
@@ -221,9 +221,9 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
     _showUpdatingHint = false;
     if (widget.hostStartup) {
       hostReportDataState?.call(
-        'checking',
+        loadOffline ? 'checking' : 'downloading',
         progress: _loader.progress.value,
-        detail: loadOffline ? '正在载入本地缓存数据…' : '正在检查 Chaldea 数据版本…',
+        detail: loadOffline ? '正在载入本地缓存数据…' : '正在连接并下载 Chaldea 数据…',
         mirror: db.settings.network.proxy.data,
       );
     }
