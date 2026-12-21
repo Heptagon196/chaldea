@@ -12,10 +12,14 @@ _flutter.buildConfig.builds[0].mainJsPath = fgaaModule
 
 const _host = window.location.hostname.toLowerCase();
 window.isCNHost =
+  fgaaModule ||
   "true" === window.localStorage.getItem("useProxy") ||
   _host.startsWith("cn.") ||
   -1 !== "narumi.cc".indexOf(_host) ||
-  -1 !== ["localhost"].indexOf(_host);
+  _host === "localhost" ||
+  _host === "127.0.0.1" ||
+  _host === "tauri.localhost" ||
+  _host.endsWith(".localhost");
 
 (async function () {
   const officialFontBaseUrl = "https://fonts.gstatic.com/s/";
@@ -23,9 +27,11 @@ window.isCNHost =
       "https://worker.chaldea.center/proxy/raw/https/fonts.gstatic.com/s/";
 
   let fontFallbackBaseUrl = proxyFontBaseUrl;
-  
-  if(window.isCNHost) {
-    fontFallbackBaseUrl = proxyFontBaseUrl
+
+  // FGAA embedded module (tauri.localhost / localhost) skips blocking 500ms network HEAD probes
+  // so offline / airplane-mode cold starts boot immediately at t=0ms.
+  if (fgaaModule || window.isCNHost) {
+    fontFallbackBaseUrl = proxyFontBaseUrl;
   } else {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 500);

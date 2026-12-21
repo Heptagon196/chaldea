@@ -22,6 +22,8 @@ import '../../packages/logger.dart';
 import '../../packages/network.dart';
 import '../../utils/json_helper.dart';
 import '../../utils/task_observer.dart';
+import '../../fgaa/light_index.dart';
+import '../../fgaa/startup_metrics.dart';
 
 class GameDataLoader {
   // Dio get dio => Dio(BaseOptions(baseUrl: 'http://192.168.0.5:8002/'));
@@ -32,8 +34,30 @@ class GameDataLoader {
 
   factory GameDataLoader() => instance;
 
+  static const Set<String> _stage1Keys = {
+    'items',
+    'bgms',
+    'entities',
+    'baseFunctions',
+    'baseSkills',
+    'baseTds',
+    'servants',
+    'constData',
+    'mappingData',
+    'mappingPatch',
+  };
+  static bool _isStage1Key(String key) =>
+      _stage1Keys.contains(key) || key.startsWith('constData.') || key.startsWith('mappingData.');
+
   static final _loadZoneKey = Object();
   _LoadRun? _run;
+  _LoadRun? _stage2Run;
+  _PendingStage2? _pendingStage2;
+  Future<void>? _stage2Future;
+  bool _stage2Urgent = false;
+  String? _stage2PriorityRoute;
+  /// C3 safety fallback: can be toggled off if frame jank is observed, deferring Stage-2 to explicit demand.
+  bool allowStage2BackgroundPreheat = true;
   final _idleTmp = _GameLoadingTempData();
 
   // Bind cached entities to their load, including callbacks that outlive it.
@@ -44,6 +68,8 @@ class GameDataLoader {
   // manual callers as well as bootstrap; standalone Chaldea keeps its policy.
   bool hostManagedDownloads = false;
   final busy = ValueNotifier<bool>(false);
+  final stage2Busy = ValueNotifier<bool>(false);
+  bool get hasPendingStage2 => _pendingStage2 != null || stage2Busy.value;
 
   final progress = ValueNotifier<double?>(null);
   final downloading = ValueNotifier<int>(0);
@@ -52,12 +78,21 @@ class GameDataLoader {
   dynamic error;
 
   Future<void> interrupt() async {
+    final stage2 = _stage2Run;
+    if (stage2 != null) {
+      stage2.requestCancellation();
+    }
+    _pendingStage2 = null;
     final run = _run;
-    if (run == null) return;
-    // Standalone manual updates finish normally. Host-managed loads are always
-    // user-cancellable, including pull-to-refresh after startup.
-    if (run.automatic || run.unboundedNetwork) run.requestCancellation();
-    await run.future;
+    if (run != null) {
+      // Standalone manual updates finish normally. Host-managed loads are always
+      // user-cancellable, including pull-to-refresh after startup.
+      if (run.automatic || run.unboundedNetwork) run.requestCancellation();
+      await run.future;
+    }
+    if (_stage2Future != null) {
+      await _stage2Future;
+    }
   }
 
   void _advance(_LoadRun run) {
@@ -100,10 +135,12 @@ class GameDataLoader {
     bool force = false,
     bool automatic = false,
     bool unboundedNetwork = false,
+    bool phased = false,
     Duration? connectTimeout,
   }) {
     final current = _run;
     if (current != null) return current.future;
+    _pendingStage2 = null;
     final run = _run = _LoadRun(automatic: automatic, unboundedNetwork: hostManagedDownloads || unboundedNetwork);
     busy.value = true;
     progress.value = null;
@@ -120,6 +157,7 @@ class GameDataLoader {
           offline: offline,
           silent: silent,
           force: force,
+          phased: phased,
           connectTimeout: connectTimeout,
         ),
         zoneValues: {_loadZoneKey: run},
@@ -128,12 +166,58 @@ class GameDataLoader {
     return run.future;
   }
 
+  /// C3: Prioritize Stage-2 groups for the active route/detail view and escalate out of low-priority throttling.
+  void prioritizeStage2ForRoute(String route) {
+    _stage2PriorityRoute = route;
+    _stage2Urgent = true;
+    if (_pendingStage2 != null && _stage2Future == null) {
+      unawaited(completeStage2(urgent: true));
+    }
+  }
+
+  /// Hydrates deferred Stage-2 datasets (CEs, Mystic Codes, Events, Quests, Wiki)
+  /// after Stage-1 Servants boot. Adaptive frame-budget yielding in background mode (C3);
+  /// escalates immediately when `urgent == true` (detail / route / simulation demand).
+  Future<void> completeStage2({bool urgent = false}) {
+    if (urgent) {
+      _stage2Urgent = true;
+    }
+    if (_stage2Future != null) return _stage2Future!;
+    final pending = _pendingStage2;
+    if (pending == null) return Future<void>.value();
+    if (!urgent && !allowStage2BackgroundPreheat && !pending.onlineCommit) {
+      return Future<void>.value();
+    }
+    _pendingStage2 = null;
+    stage2Busy.value = true;
+    final run = _stage2Run = _LoadRun(
+      automatic: true,
+      unboundedNetwork: pending.onlineCommit && hostManagedDownloads,
+    );
+    final future = runZoned(
+      () => _runStage2(run, pending),
+      zoneValues: {_loadZoneKey: run},
+    ).whenComplete(() {
+      if (identical(_stage2Run, run)) _stage2Run = null;
+      stage2Busy.value = false;
+      _stage2Future = null;
+      _stage2Urgent = false;
+      _stage2PriorityRoute = null;
+    });
+    _stage2Future = future;
+    return future;
+  }
+
+  /// Ensures full Stage-2 data is hydrated before serving secondary catalog/simulation RPCs.
+  Future<void> ensureFullDataLoaded() => completeStage2(urgent: true);
+
   Future<void> _reload(
     _LoadRun run, {
     required Future<void> workerInitialization,
     required bool offline,
     required bool silent,
     required bool force,
+    required bool phased,
     Duration? connectTimeout,
   }) async {
     void _showError(Object? e) {
@@ -163,7 +247,14 @@ class GameDataLoader {
         throw UpdateError(S.current.error_no_internet);
       }
       await _phase(run, 'gamedata.worker.init', () => run.workers.wait(workerInitialization));
-      final result = await _loadJson(run, offline, force, connectTimeout, db.settings.filters.removeOldDataRegion);
+      final result = await _loadJson(
+        run,
+        offline,
+        force,
+        connectTimeout,
+        db.settings.filters.removeOldDataRegion,
+        phased: phased,
+      );
       run.check();
       if (result.isValid) {
         data = result;
@@ -206,8 +297,9 @@ class GameDataLoader {
     bool offline,
     bool force,
     Duration? connectTimeout,
-    Region? removeOldDataRegion,
-  ) async {
+    Region? removeOldDataRegion, {
+    bool phased = false,
+  }) async {
     final _versionFile = FilePlus(joinPaths(db.paths.gameDir, 'version.json'));
     DataVersion? oldVersion;
     DataVersion newVersion;
@@ -231,6 +323,27 @@ class GameDataLoader {
       if (newVersion.timestamp < GameData.kMinCompatibleVer.timestamp) {
         throw UpdateError("Local data is outdated");
       }
+      // C2: Warm the versioned lightweight index immediately while full Stage-1 files decode.
+      final region = Language.isZH ? Region.cn : (Language.isEN ? Region.na : Region.jp);
+      final langCode = Language.current.code;
+      unawaited(
+        ChaldeaLightIndexStore.instance
+            .loadIfValid(
+              gameDir: db.paths.gameDir,
+              expectedTimestamp: newVersion.timestamp,
+              region: region,
+              language: langCode,
+            )
+            .then((idx) {
+              if (idx != null) {
+                FgaaStartupMetrics.mark(
+                  'chaldea_light_index_hit',
+                  once: true,
+                  detail: {'servants': idx.servants.length, 'region': idx.region},
+                );
+              }
+            }),
+      );
     } else {
       oldVersion ??= DataVersion();
       final response = await _phase(
@@ -249,7 +362,7 @@ class GameDataLoader {
       db.runtimeData.dataRequiredAppVer = newVersion.appVersion;
       throw UpdateError(S.current.error_required_app_version(versionString, AppInfo.versionString));
     }
-    if (!force) {
+    if (!force && !hasPendingStage2) {
       if (newVersion.timestamp <= db.gameData.version.timestamp &&
           db.gameData.servantsById.isNotEmpty &&
           db.gameData.items.isNotEmpty) {
@@ -260,7 +373,12 @@ class GameDataLoader {
     // files staged in gameCacheDir, to be committed into gameDir after all files pass
     List<FileVersion> _stagedFiles = [];
     int finished = 0;
-    Future<void> _downloadCheck(FileVersion fv, {String? l2mKey, dynamic Function(dynamic)? l2mFn}) async {
+    Future<void> _downloadCheck(
+      FileVersion fv, {
+      String? l2mKey,
+      dynamic Function(dynamic)? l2mFn,
+      required int totalFiles,
+    }) async {
       final _file = FilePlus(joinPaths(db.paths.gameDir, fv.filename));
       final _cacheFile = FilePlus(joinPaths(db.paths.gameCacheDir, fv.filename));
       Uint8List? bytes;
@@ -393,7 +511,7 @@ class GameDataLoader {
         await Future.delayed(Duration.zero);
       }
       run.check();
-      progress.value = finished / (newVersion.files.length + 0.1);
+      progress.value = finished / (totalFiles + 0.1);
     }
 
     List<Future> futures = [];
@@ -436,15 +554,37 @@ class GameDataLoader {
       'wiki.wars': 'id',
     };
 
+    // C4: Allow phased Stage-1 -> Stage-2 on BOTH offline cache startup AND first-boot online download
+    // (when no existing version.json is present). Updates over an existing cache remain strictly atomic.
+    final bool usePhasedOffline = offline && phased;
+    final bool usePhasedOnline = !offline && phased && oldVersion == null;
+    final bool usePhasedStage1 = usePhasedOffline || usePhasedOnline;
+    final List<FileVersion> activeFiles = [];
+    final List<FileVersion> deferredFiles = [];
     for (final fv in newVersion.files.values) {
+      if (usePhasedStage1 && !_isStage1Key(fv.key)) {
+        deferredFiles.add(fv);
+      } else {
+        activeFiles.add(fv);
+      }
+    }
+    final int expectedFileCount = activeFiles.length;
+
+    for (final fv in activeFiles) {
       dynamic Function(dynamic)? l2mFn;
       if (fv.key == 'questPhases') {
         l2mFn = (e) => (e['id'] * 100 + e['phase']).toString();
       }
-      futures.add(_pool.withResource(() => _downloadCheck(fv, l2mKey: keys[fv.key], l2mFn: l2mFn)));
+      futures.add(
+        _pool.withResource(
+          () => _downloadCheck(fv, l2mKey: keys[fv.key], l2mFn: l2mFn, totalFiles: expectedFileCount),
+        ),
+      );
     }
     await _phase(run, 'gamedata.files', () => Future.wait(futures));
-    _gameJson['gachas'] ??= _gameJson['mstGacha'] ?? {};
+    if (!usePhasedStage1) {
+      _gameJson['gachas'] ??= _gameJson['mstGacha'] ?? {};
+    }
 
     if (!offline) {
       await _phase(run, 'gamedata.add_data', () => _addGameAdd(run, _gameJson));
@@ -482,7 +622,10 @@ class GameDataLoader {
       ),
     );
     await _phase(run, 'gamedata.fix', () => _fixGameData(_gamedata));
-    if (!offline) {
+    // C4: During first-boot phased online download, keep Stage-1 files staged in gameCacheDir
+    // and DO NOT write version.json until Stage-2 completes & verifies all remaining files.
+    // This guarantees partial/cancelled downloads never leave a mixed version in gameDir.
+    if (!offline && !usePhasedOnline) {
       logger.t(
         '[${offline ? "offline" : "online"}]Updating dataset(${_gamedata.version.text(false)}): ${_stagedFiles.length} files updated',
       );
@@ -507,8 +650,285 @@ class GameDataLoader {
     }
     run.check();
     db.runtimeData.upgradableDataVersion = newVersion;
-    progress.value = finished / newVersion.files.length;
+    progress.value = expectedFileCount > 0 ? (finished / expectedFileCount).clamp(0.0, 1.0) : 1.0;
+    // C2: Rebuild lightweight index asynchronously if missing or outdated.
+    if (!usePhasedOnline) {
+      _scheduleLightIndexBuild(_gamedata);
+    }
+    if (usePhasedStage1 && deferredFiles.isNotEmpty) {
+      _pendingStage2 = _PendingStage2(
+        version: newVersion,
+        oldVersion: oldVersion,
+        base: _gamedata,
+        sharedJson: {
+          if (_gameJson['entities'] != null) 'entities': _gameJson['entities'],
+          if (_gameJson['baseFunctions'] != null) 'baseFunctions': _gameJson['baseFunctions'],
+          if (_gameJson['baseSkills'] != null) 'baseSkills': _gameJson['baseSkills'],
+          if (_gameJson['baseTds'] != null) 'baseTds': _gameJson['baseTds'],
+        },
+        remainingFiles: deferredFiles,
+        stagedStage1Files: usePhasedOnline ? List<FileVersion>.from(_stagedFiles) : const [],
+        onlineCommit: usePhasedOnline,
+        keys: keys,
+      );
+    }
     return _gamedata;
+  }
+
+  void _scheduleLightIndexBuild(GameData data) {
+    final region = Language.isZH ? Region.cn : (Language.isEN ? Region.na : Region.jp);
+    final langCode = Language.current.code;
+    unawaited(
+      ChaldeaLightIndexStore.instance
+          .loadIfValid(
+            gameDir: db.paths.gameDir,
+            expectedTimestamp: data.version.timestamp,
+            region: region,
+            language: langCode,
+          )
+          .then((existing) {
+            if (existing != null) return existing;
+            return ChaldeaLightIndexStore.instance.buildAndSave(
+              gameDir: db.paths.gameDir,
+              data: data,
+              region: region,
+              language: langCode,
+            );
+          }),
+    );
+  }
+
+  List<FileVersion> _orderStage2Files(List<FileVersion> files, String? priorityRoute) {
+    if (priorityRoute == null || priorityRoute.isEmpty) return files;
+    bool matchesPriority(FileVersion fv) {
+      switch (priorityRoute) {
+        case 'craftEssences':
+        case 'craftEssence':
+          return fv.key == 'craftEssences' || fv.key == 'wiki.craftEssences';
+        case 'mysticCodes':
+        case 'mysticCode':
+          return fv.key == 'mysticCodes';
+        case 'laplace':
+        case 'quest':
+        case 'skill':
+          return fv.key == 'wars' ||
+              fv.key == 'questPhases' ||
+              fv.key == 'events' ||
+              fv.key == 'craftEssences' ||
+              fv.key == 'mysticCodes' ||
+              fv.key == 'classBoards' ||
+              fv.key == 'grandGraphs';
+        default:
+          return false;
+      }
+    }
+
+    final high = <FileVersion>[];
+    final normal = <FileVersion>[];
+    for (final fv in files) {
+      if (matchesPriority(fv)) {
+        high.add(fv);
+      } else {
+        normal.add(fv);
+      }
+    }
+    return [...high, ...normal];
+  }
+
+  Future<void> _runStage2(_LoadRun run, _PendingStage2 pending) async {
+    final span = TaskObserver.start(
+      'gamedata.stage2',
+      phase: true,
+      detail: 'onlineCommit=${pending.onlineCommit} files=${pending.remainingFiles.length}',
+    );
+    var failed = true;
+    try {
+      // C3: Give the first painted frame a brief breather before low-priority background work starts.
+      if (!_stage2Urgent) {
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+      }
+      run.check();
+      if (!identical(db.gameData, pending.base)) return;
+
+      final Map<String, dynamic> stage2Json = {};
+      final List<FileVersion> stagedStage2 = [];
+      final Set<String> processedFiles = {};
+      final ordered = _orderStage2Files(pending.remainingFiles, _stage2PriorityRoute);
+      int done = 0;
+
+      Future<void> loadOne(FileVersion fv) async {
+        // Guarantee each file is decoded at most once.
+        if (!processedFiles.add(fv.filename)) return;
+        run.check();
+        final file = FilePlus(joinPaths(db.paths.gameDir, fv.filename));
+        final cacheFile = FilePlus(joinPaths(db.paths.gameCacheDir, fv.filename));
+        Uint8List? bytes;
+        if (file.existsSync()) {
+          bytes = await file.readAsBytes();
+          final sizeMatch = bytes.length == fv.size || bytes.length == fv.minSize;
+          if (!sizeMatch) {
+            if (db.settings.network.checkDataHash && !await checkFileVersion(bytes, fv, scope: run.workers)) {
+              bytes = null;
+            }
+          }
+        }
+        if (bytes == null && pending.onlineCommit) {
+          final cached = await _readStagedFile(cacheFile, fv, scope: run.workers);
+          if (cached != null) {
+            bytes = cached;
+            stagedStage2.add(fv);
+          } else {
+            downloading.value += 1;
+            var resp = await _downFileWithRetry(
+              run,
+              fv.filename,
+              timeout: null,
+              options: Options(responseType: ResponseType.bytes),
+            );
+            if (db.settings.network.checkDataHash &&
+                !await run.wait(checkFileVersion(resp.data, fv, scope: run.workers))) {
+              resp = await _downFileWithRetry(
+                run,
+                fv.filename,
+                timeout: null,
+                options: Options(responseType: ResponseType.bytes),
+                t: true,
+              );
+              if (!await run.wait(checkFileVersion(resp.data, fv, scope: run.workers))) {
+                final badHash = await run.wait(JsonHelper.md5Hex(resp.data, scope: run.workers));
+                throw S.current.file_not_found_or_mismatched_hash(fv.filename, fv.hash, badHash);
+              }
+            }
+            bytes = resp.data;
+            await run.write(() => cacheFile.writeAsBytes(bytes!));
+            stagedStage2.add(fv);
+          }
+        }
+        if (bytes == null) return;
+
+        dynamic fileJson = await JsonHelper.decodeBytes(bytes, scope: run.workers);
+        final l2mKey = pending.keys[fv.key];
+        dynamic Function(dynamic)? l2mFn;
+        if (fv.key == 'questPhases') {
+          l2mFn = (e) => (e['id'] * 100 + e['phase']).toString();
+        } else if (l2mKey != null) {
+          l2mFn = (e) => e[l2mKey].toString();
+        }
+        if (l2mFn != null && fileJson is List) {
+          fileJson = Map.fromIterable(fileJson, key: l2mFn);
+        }
+        Map<dynamic, dynamic> targetJson = stage2Json;
+        String key = fv.key;
+        if (key.contains('.')) {
+          final nodes = key.split('.');
+          for (final node in nodes.sublist(0, nodes.length - 1)) {
+            targetJson = targetJson.putIfAbsent(node, () => {});
+          }
+          key = nodes.last;
+        }
+        if (targetJson[key] == null) {
+          targetJson[key] = fileJson;
+        } else {
+          final value = targetJson[key]!;
+          if (value is Map && fileJson is Map) {
+            value.addAll(fileJson);
+          } else if (value is List && fileJson is List) {
+            value.addAll(fileJson);
+          }
+        }
+        done += 1;
+        if (pending.onlineCommit) {
+          progress.value = (done / (ordered.length + 0.1)).clamp(0.0, 1.0);
+        }
+      }
+
+      // C3: Adaptive frame-budget batching in background mode; escalate to high concurrency when urgent.
+      int idx = 0;
+      int batchSize = pending.onlineCommit ? 3 : 2;
+      while (idx < ordered.length) {
+        run.check();
+        if (!identical(db.gameData, pending.base)) return;
+        final currentBatchSize = _stage2Urgent ? 12 : batchSize;
+        final end = (idx + currentBatchSize).clamp(0, ordered.length);
+        final slice = ordered.sublist(idx, end);
+        idx = end;
+
+        final batchSw = Stopwatch()..start();
+        final pool = Pool(_stage2Urgent ? 12 : (pending.onlineCommit ? 3 : 2));
+        await Future.wait([for (final fv in slice) pool.withResource(() => loadOne(fv))]);
+        batchSw.stop();
+
+        if (!_stage2Urgent && idx < ordered.length) {
+          final elapsedMs = batchSw.elapsedMilliseconds;
+          if (elapsedMs > 24) {
+            batchSize = 1;
+            await Future<void>.delayed(const Duration(milliseconds: 24));
+          } else if (elapsedMs > 12) {
+            batchSize = 2;
+            await Future<void>.delayed(const Duration(milliseconds: 12));
+          } else {
+            batchSize = pending.onlineCommit ? 4 : 3;
+            await Future<void>.delayed(const Duration(milliseconds: 4));
+          }
+        }
+      }
+
+      run.check();
+      stage2Json['gachas'] ??= stage2Json['mstGacha'] ?? {};
+      if (!identical(db.gameData, pending.base)) return;
+
+      run.tmp.seedFrom(pending.base, pending.sharedJson);
+      final fullData = await gameDataFromJsonSlicedStage2(
+        pending.base,
+        stage2Json,
+        budgetMs: _stage2Urgent ? 24 : 12,
+      );
+      await _fixGameData(fullData);
+      run.check();
+      if (!identical(db.gameData, pending.base)) return;
+
+      // C4 atomic online commit: commit ALL staged Stage-1 + Stage-2 files and write version.json LAST.
+      if (pending.onlineCommit) {
+        run.committing = true;
+        try {
+          for (final fv in [...pending.stagedStage1Files, ...stagedStage2]) {
+            await _commitStagedFile(run, fv);
+          }
+          final versionFile = FilePlus(joinPaths(db.paths.gameDir, 'version.json'));
+          await run.write(() => versionFile.writeAsBytes(utf8.encode(jsonEncode(pending.version))));
+        } finally {
+          run.finishCommit();
+        }
+      }
+
+      db.gameData = fullData;
+      db.notifyAppUpdate();
+      failed = false;
+      _scheduleLightIndexBuild(fullData);
+      FgaaStartupMetrics.mark(
+        'chaldea_full_data_ready',
+        once: true,
+        detail: {
+          'phased': true,
+          'onlineCommit': pending.onlineCommit,
+          'servants': fullData.servantsWithDup.length,
+          'craftEssences': fullData.craftEssences.length,
+          'events': fullData.events.length,
+        },
+      );
+      logger.t(
+        'Stage-2 hydration complete (onlineCommit=${pending.onlineCommit}): '
+        '${fullData.craftEssences.length} CEs, ${fullData.events.length} events',
+      );
+    } catch (e, s) {
+      logger.e('Stage-2 hydration failed', e, s);
+      // If interrupted during phased online commit, leave gameDir untouched (no mixed version!)
+      // while verified files stay safely cached in gameCacheDir for resume.
+    } finally {
+      run.tmp.reset();
+      run.complete(null);
+      span.finish(failed: failed);
+    }
   }
 
   Future<void> _addGameAdd(_LoadRun run, Map<String, dynamic> gamedata) async {
@@ -833,6 +1253,28 @@ class UpdateError extends Error {
   }
 }
 
+class _PendingStage2 {
+  _PendingStage2({
+    required this.version,
+    required this.oldVersion,
+    required this.base,
+    required this.sharedJson,
+    required this.remainingFiles,
+    required this.stagedStage1Files,
+    required this.onlineCommit,
+    required this.keys,
+  });
+
+  final DataVersion version;
+  final DataVersion? oldVersion;
+  final GameData base;
+  final Map<String, dynamic> sharedJson;
+  final List<FileVersion> remainingFiles;
+  final List<FileVersion> stagedStage1Files;
+  final bool onlineCommit;
+  final Map<String, String> keys;
+}
+
 /// remember to load these data file before others, change the order of `keys` in `_loadJson`
 class _GameLoadingTempData {
   bool _enabled = false;
@@ -840,6 +1282,18 @@ class _GameLoadingTempData {
   final Map<Type, Map> _instances = {};
 
   bool get enabled => _enabled;
+
+  void seedFrom(GameData base, Map<String, dynamic> sharedJson) {
+    _enabled = true;
+    gameJson = sharedJson;
+    _instances[Item] = Map<int, Item>.of(base.items);
+    _instances[BgmEntity] = Map<int, BgmEntity>.of(base.bgms);
+    _instances[BasicServant] = Map<int, BasicServant>.of(base.entities);
+    _instances[BaseFunction] = Map<int, BaseFunction>.of(base.baseFunctions);
+    _instances[BaseSkill] = Map<int, BaseSkill>.of(base.baseSkills);
+    _instances[BaseTd] = Map<int, BaseTd>.of(base.baseTds);
+    _instances[Buff] = Map<int, Buff>.of(base.baseBuffs);
+  }
 
   void reset() {
     // logger.d('disable _GameLoadingTempData');

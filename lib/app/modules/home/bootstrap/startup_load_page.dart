@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:chaldea/app/tools/gamedata_loader.dart';
 import 'package:chaldea/fgaa/appearance.dart';
+import 'package:chaldea/fgaa/startup_metrics.dart';
 import 'package:chaldea/generated/l10n.dart';
 import 'package:chaldea/models/models.dart';
 import 'package:chaldea/packages/file_plus/file_plus.dart';
@@ -38,6 +39,7 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
   bool _finished = false;
   bool _paused = false;
   bool _showUpdatingHint = false;
+  bool _backgroundUpdateScheduled = false;
   int _generation = 0;
 
   bool onlineUpdate =
@@ -235,6 +237,8 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
         silent: true,
         automatic: true,
         unboundedNetwork: widget.hostStartup && !loadOffline,
+        // C4: Enable phased Stage-1 -> Stage-2 on both offline cache startup AND first-boot online download.
+        phased: widget.hostStartup,
         connectTimeout: loadOffline || widget.hostStartup ? null : const Duration(seconds: 5),
       );
       if (!_current(generation)) return;
@@ -276,6 +280,22 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
         ready = true;
         span.finish();
         if (widget.hostStartup) {
+          FgaaStartupMetrics.mark(
+            'chaldea_index_ready',
+            once: true,
+            detail: {
+              'offline': loadOffline,
+              'servants': data.servantsWithDup.length,
+              'stage2Pending': _loader.hasPendingStage2,
+            },
+          );
+          if (!_loader.hasPendingStage2) {
+            FgaaStartupMetrics.mark(
+              'chaldea_full_data_ready',
+              once: true,
+              detail: {'phased': false, 'servants': data.servantsWithDup.length},
+            );
+          }
           hostReportDataState?.call(
             offline == true ? 'offline' : 'ready',
             progress: 1.0,
@@ -283,15 +303,30 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> with WidgetsBin
           );
         }
         widget.onSuccess.call();
-        if (needBackgroundUpdate && network.available && (kReleaseMode || widget.hostStartup)) {
-          await Future<void>.delayed(const Duration(seconds: 3));
-          if (!_loader.loading) {
-            await TaskObserver.wall(
-              'bootstrap.background_update',
-              () => _loader.reload(silent: true, automatic: true),
-              phase: true,
-            );
-          }
+        if (_loader.hasPendingStage2) {
+          // C3: Defer Stage-2 hydration until after the first visible list frame paints.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            unawaited(_loader.completeStage2());
+          });
+        }
+        if (needBackgroundUpdate && !_backgroundUpdateScheduled && (kReleaseMode || widget.hostStartup)) {
+          _backgroundUpdateScheduled = true;
+          unawaited(() async {
+            // Wait for non-blocking C1 connectivity probe (bounded) before deciding whether to check online.
+            if (!network.hasProbed) {
+              await network.ready.timeout(const Duration(seconds: 2), onTimeout: () {});
+            }
+            if (!network.available) return;
+            await _loader.ensureFullDataLoaded();
+            await Future<void>.delayed(const Duration(seconds: 3));
+            if (!_loader.loading) {
+              await TaskObserver.wall(
+                'bootstrap.background_update',
+                () => _loader.reload(silent: true, automatic: true),
+                phase: true,
+              );
+            }
+          }());
         }
       } else {
         if (widget.hostStartup) {

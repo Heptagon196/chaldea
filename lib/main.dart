@@ -121,12 +121,22 @@ Future<void> _initiateCommon({bool embedded = false}) async {
       yield LicenseEntryWithLineBreaks([entry.key], license);
     }
   });
-  await network.init().timeout(const Duration(milliseconds: 800), onTimeout: () {});
-  if (!kIsWeb) {
-    HttpOverrides.global = CustomHttpOverrides();
+  if (embedded) {
+    // C1: Decouple connectivity probe and notification init from pre-first-frame startup.
+    // Network status starts as unknown; once probed asynchronously, StartupLoadingPage
+    // triggers a single deduplicated background version check after local data renders.
+    unawaited(network.init().timeout(const Duration(milliseconds: 800), onTimeout: () {}));
+    if (!kIsWeb) {
+      HttpOverrides.global = CustomHttpOverrides();
+    }
+    SplitRoute.defaultMasterFillPageBuilder = (context) => const BlankPage();
+  } else {
+    await network.init().timeout(const Duration(milliseconds: 800), onTimeout: () {});
+    if (!kIsWeb) {
+      HttpOverrides.global = CustomHttpOverrides();
+    }
+    SplitRoute.defaultMasterFillPageBuilder = (context) => const BlankPage();
+    await LocalNotificationUtil.init();
+    HomeWidgetX.init();
   }
-  SplitRoute.defaultMasterFillPageBuilder = (context) => const BlankPage();
-  await LocalNotificationUtil.init();
-
-  if (!embedded) HomeWidgetX.init();
 }

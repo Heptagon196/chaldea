@@ -33,11 +33,14 @@ class _SliceYielder {
   }
 }
 
+Map<String, dynamic> _asStringMap(Object raw) =>
+    raw is Map<String, dynamic> ? raw : Map<String, dynamic>.from(raw as Map);
+
 Future<Map<int, V>?> _sliceMap<V>(Object? raw, V Function(Map<String, dynamic>) parse, _SliceYielder y) async {
   if (raw == null) return null;
   final out = <int, V>{};
   for (final e in (raw as Map).entries) {
-    out[int.parse(e.key as String)] = parse(Map<String, dynamic>.from(e.value as Map));
+    out[int.parse(e.key as String)] = parse(_asStringMap(e.value as Object));
     if (y.exhausted) await y.yieldNow();
   }
   return out;
@@ -47,7 +50,7 @@ Future<List<V>?> _sliceList<V>(Object? raw, V Function(Map<String, dynamic>) par
   if (raw == null) return null;
   final out = <V>[];
   for (final e in raw as List<dynamic>) {
-    out.add(parse(Map<String, dynamic>.from(e as Map)));
+    out.add(parse(_asStringMap(e as Object)));
     if (y.exhausted) await y.yieldNow();
   }
   return out;
@@ -153,4 +156,74 @@ Future<GameData> gameDataFromJsonSliced(
     spoilerRegion: spoilerRegion,
     removeOldDataRegion: removeOldDataRegion,
   );
+}
+
+/// Stage-2 background hydration: parses only the deferred non-servant datasets
+/// and assembles the complete [GameData] reusing Stage-1 parsed core entities.
+Future<GameData> gameDataFromJsonSlicedStage2(
+  GameData base,
+  Map<String, dynamic> json, {
+  int budgetMs = 24,
+  void Function()? checkpoint,
+}) async {
+  checkpoint?.call();
+  final y = _SliceYielder(budgetMs, checkpoint);
+
+  final craftEssences = await _sliceList(json['craftEssences'], CraftEssence.fromJson, y) ?? const <CraftEssence>[];
+  final commandCodes = await _sliceList(json['commandCodes'], CommandCode.fromJson, y) ?? const <CommandCode>[];
+  final mysticCodes = await _sliceMap(json['mysticCodes'], MysticCode.fromJson, y);
+  final campaigns = await _sliceMap(json['campaigns'], Event.fromJson, y);
+  final events = await _sliceMap(json['events'], Event.fromJson, y);
+  final wars = await _sliceMap(json['wars'], NiceWar.fromJson, y);
+  final classBoards = await _sliceMap(json['classBoards'], ClassBoard.fromJson, y);
+  final grandGraphs = await _sliceMap(json['grandGraphs'], GrandGraph.fromJson, y);
+  final openingMovies = await _sliceMap(json['openingMovies'], NiceOpeningMovie.fromJson, y);
+  final questPhases = await _sliceMap(json['questPhases'], QuestPhase.fromJson, y);
+  final exchangeTickets = await _sliceMap(json['exchangeTickets'], ExchangeTicket.fromJson, y);
+  final enemyMasters = await _sliceMap(json['enemyMasters'], EnemyMaster.fromJson, y);
+  final masterMissions = await _sliceMap(json['masterMissions'], MstMasterMission.fromJson, y);
+  final extraMasterMission = await _sliceMap(json['extraMasterMission'], MasterMission.fromJson, y);
+  final questGroups = await _sliceList(json['questGroups'], MstQuestGroup.fromJson, y);
+  final questPhaseDetails = await _sliceList(json['questPhaseDetails'], BasicQuestPhaseDetail.fromJson, y);
+  final gachas = await _sliceMap(json['gachas'], NiceGacha.fromJson, y);
+  final wiki = json['wiki'] == null ? null : WikiData.fromJson(_asStringMap(json['wiki'] as Object));
+  final dropData = json['dropData'] == null ? null : DropData.fromJson(_asStringMap(json['dropData'] as Object));
+  final addData = json['addData'] == null ? null : GameDataAdd.fromJson(_asStringMap(json['addData'] as Object));
+
+  await y.yieldNow();
+  final full = GameData(
+    version: base.version,
+    items: base.items,
+    bgms: base.bgms,
+    entities: base.entities,
+    baseFunctions: base.baseFunctions,
+    baseSkills: base.baseSkills,
+    baseTds: base.baseTds,
+    servants: base.servantsById.values.toList(),
+    craftEssences: craftEssences,
+    commandCodes: commandCodes,
+    mysticCodes: mysticCodes,
+    campaigns: campaigns,
+    events: events,
+    wars: wars,
+    classBoards: classBoards,
+    grandGraphs: grandGraphs,
+    openingMovies: openingMovies,
+    questPhases: questPhases,
+    exchangeTickets: exchangeTickets,
+    enemyMasters: enemyMasters,
+    masterMissions: masterMissions,
+    extraMasterMission: extraMasterMission,
+    questGroups: questGroups,
+    questPhaseDetails: questPhaseDetails,
+    gachas: gachas,
+    wiki: wiki,
+    mappingData: base.mappingData,
+    constData: base.constData,
+    dropData: dropData,
+    addData: addData ?? base.addData,
+    spoilerRegion: base.spoilerRegion,
+    removeOldDataRegion: base.removeOldDataRegion,
+  );
+  return full;
 }

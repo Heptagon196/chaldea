@@ -8,6 +8,7 @@ import 'package:chaldea/app/app.dart';
 import 'package:chaldea/app/modules/common/builders.dart';
 import 'package:chaldea/app/modules/common/misc.dart';
 import 'package:chaldea/app/tools/gamedata_loader.dart';
+import 'package:chaldea/fgaa/startup_metrics.dart';
 import 'package:chaldea/generated/l10n.dart';
 import 'package:chaldea/models/models.dart';
 import 'package:chaldea/packages/language.dart';
@@ -105,6 +106,24 @@ class ServantListPageState extends State<ServantListPage> with SearchableListSta
   @override
   Widget build(BuildContext context) {
     filterShownList(compare: _compareSvt);
+    if (shownList.isNotEmpty) {
+      final keyword = searchEditingController.text.trim();
+      final count = shownList.length;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        FgaaStartupMetrics.mark(
+          'chaldea_first_visible_rows',
+          once: true,
+          detail: {'count': count},
+        );
+        if (keyword.isNotEmpty) {
+          FgaaStartupMetrics.mark(
+            'chaldea_first_search_result',
+            once: true,
+            detail: {'count': count, 'queryLen': keyword.length},
+          );
+        }
+      });
+    }
     return scrollListener(useGrid: widget.planMode ? false : filterData.useGrid, appBar: appBar);
   }
 

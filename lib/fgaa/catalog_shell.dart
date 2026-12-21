@@ -59,12 +59,17 @@ class _HostCatalogShellState extends State<HostCatalogShell> {
       Routes.laplace,
     ];
     if (index < 0 || index >= routes.length) return;
+    final routeId = _routeIds[index];
+    if (routeId == 'craftEssences' || routeId == 'mysticCodes' || routeId == 'laplace') {
+      // C3: Prioritize Stage-2 hydration for the route the user explicitly opened.
+      GameDataLoader.instance.prioritizeStage2ForRoute(routeId);
+    }
     final router = widget.root.appState.activeRouter;
     router.popAll();
     // The embedded home is the servant list, not Chaldea's standalone gallery.
     if (index != 0) router.push(url: routes[index], detail: false);
     if (mounted) setState(() => selected = index);
-    hostReportRoute?.call(_routeIds[index]);
+    hostReportRoute?.call(routeId);
     scaffold.currentState?.closeDrawer();
   }
 
@@ -147,7 +152,25 @@ class _HostCatalogShellState extends State<HostCatalogShell> {
       builder: (context, appearance, _) {
         // When host owns navigation (FGAA mobile global sidebar), render pure content without a second AppBar/Drawer.
         if (appearance?.hostNavigation == true) {
-          return Scaffold(body: content);
+          return Scaffold(
+            body: Stack(
+              children: [
+                Positioned.fill(child: content),
+                ValueListenableBuilder<bool>(
+                  valueListenable: GameDataLoader.instance.stage2Busy,
+                  builder: (context, hydrating, _) {
+                    if (!hydrating || selected == 0) return const SizedBox.shrink();
+                    return const Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: LinearProgressIndicator(minHeight: 2),
+                    );
+                  },
+                ),
+              ],
+            ),
+          );
         }
         if (appearance?.mobile == true) {
           return Scaffold(

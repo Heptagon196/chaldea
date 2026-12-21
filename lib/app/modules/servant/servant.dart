@@ -6,6 +6,7 @@ import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:chaldea/app/api/atlas.dart';
 import 'package:chaldea/app/app.dart';
 import 'package:chaldea/app/modules/common/builders.dart';
+import 'package:chaldea/fgaa/startup_metrics.dart';
 import 'package:chaldea/generated/l10n.dart';
 import 'package:chaldea/models/models.dart';
 import 'package:chaldea/utils/utils.dart';
@@ -87,6 +88,13 @@ class ServantDetailPageState extends State<ServantDetailPage> with SingleTickerP
     }
 
     builders = <_SubTabInfo>[for (final e in db.settings.display.sortedSvtTabs) ?_getBuilder(e)];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      FgaaStartupMetrics.mark(
+        'chaldea_detail_ready',
+        once: true,
+        detail: {'svtId': _svt?.id},
+      );
+    });
     final initialIndex = builders.indexWhere((builder) => builder.tab == widget.initialTab);
     return DefaultTabController(
       length: builders.length,

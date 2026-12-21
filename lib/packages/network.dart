@@ -9,6 +9,11 @@ import 'logger.dart';
 class _NetworkStat {
   List<ConnectivityResult>? _connectivity;
   List<ConnectivityResult>? get connectivity => _connectivity;
+  final Completer<void> _initialized = Completer<void>();
+
+  /// Resolves once the initial connectivity probe completes (non-blocking for C1 embedded startup).
+  Future<void> get ready => _initialized.future;
+  bool get hasProbed => _initialized.isCompleted;
 
   bool get available =>
       db.settings.network.forceOnline ||
@@ -23,11 +28,17 @@ class _NetworkStat {
   StreamSubscription<List<ConnectivityResult>>? _subscription;
 
   Future<void> init() async {
-    await check();
-    _subscription?.cancel();
-    _subscription = Connectivity().onConnectivityChanged.asBroadcastStream().listen((result) {
-      _connectivity = result.toList();
-    });
+    try {
+      await check();
+      _subscription?.cancel();
+      _subscription = Connectivity().onConnectivityChanged.asBroadcastStream().listen((result) {
+        _connectivity = result.toList();
+      });
+    } finally {
+      if (!_initialized.isCompleted) {
+        _initialized.complete();
+      }
+    }
   }
 
   void dispose() {
